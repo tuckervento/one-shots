@@ -11,7 +11,7 @@ Every push to `main` runs the tests, builds the site and deploys it to GitHub Pa
 
 ## Adding a one-shot
 
-1. Make a folder `shots/<slug>/`. The slug is the URL: lowercase letters, digits and hyphens only (`assets` is reserved).
+1. Make a folder `shots/<slug>/`. The slug is the URL: lowercase letters, digits and hyphens only (`assets` and `shared` are reserved).
 2. Add `shots/<slug>/shot.json`:
 
    ```json

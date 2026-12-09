@@ -11,8 +11,9 @@ const SHOTS_PLACEHOLDER = '<!-- SHOTS -->';
 
 const REQUIRED_FIELDS = ['title', 'pitch', 'date', 'thumbnail'];
 const SLUG_PATTERN = /^[a-z0-9-]+$/;
-// Top-level names the index itself uses in the output dir.
-const RESERVED_SLUGS = new Set(['assets']);
+// Top-level names the site itself uses in the output dir (assets/: index styles;
+// shared/: reusable code for shots — see CLAUDE.md).
+const RESERVED_SLUGS = new Set(['assets', 'shared']);
 
 function fail(slug, problem) {
   throw new Error(`shot "${slug}" (shots/${slug}/shot.json): ${problem}`);

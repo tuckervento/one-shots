@@ -68,7 +68,7 @@ test('loadShots rejects a thumbnail path that escapes the shot folder', (t) => {
 });
 
 test('loadShots rejects folder names that are not usable slugs', (t) => {
-  for (const slug of ['My Shot', 'assets']) {
+  for (const slug of ['My Shot', 'assets', 'shared']) {
     const root = tempShots(t, { slug });
     assert.throws(() => loadShots(root), new RegExp(`"${slug}".*slug`), slug);
   }
