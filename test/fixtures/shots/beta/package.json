@@ -1,0 +1,7 @@
+{
+  "name": "beta-fixture",
+  "private": true,
+  "scripts": {
+    "build": "node -e \"require('fs').cpSync('src', 'dist', { recursive: true })\""
+  }
+}
