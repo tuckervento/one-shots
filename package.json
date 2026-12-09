@@ -1,0 +1,14 @@
+{
+  "name": "one-shots",
+  "private": true,
+  "type": "module",
+  "description": "Ideas, built fast. Index + build pipeline for one-shot MVPs on GitHub Pages.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test test/*.test.mjs",
+    "serve": "python3 -m http.server 8000 -d _site"
+  }
+}

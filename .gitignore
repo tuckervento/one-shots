@@ -1,0 +1,8 @@
+# site build output
+_site/
+
+# per-shot build artifacts (any depth: shots/ and test fixtures)
+dist/
+node_modules/
+
+.DS_Store
