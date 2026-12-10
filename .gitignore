@@ -6,3 +6,6 @@ dist/
 node_modules/
 
 .DS_Store
+
+# finished plans and progress logs (PLAN.md, STATUS.md): local only
+.plans/
