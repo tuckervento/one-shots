@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>City Smash</title>
+  <meta name="description" content="Fire wrecking balls into a voxel city and count the rubble.">
+  <!-- Inline icon: without one the browser requests /favicon.ico, which 404s (a console error). -->
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23b8b2a7' d='M8 1l7 3.5L8 8 1 4.5z'/%3E%3Cpath fill='%237d776d' d='M1 4.5L8 8v7l-7-3.5z'/%3E%3Cpath fill='%233e5c78' d='M15 4.5L8 8v7l7-3.5z'/%3E%3C/svg%3E">
+</head>
+<body>
+  <div id="app"></div>
+  <a class="back" href="../">← one-shots</a>
+  <!-- HUD (src/hud.js): top center; back link is top left, ?debug overlay top right. -->
+  <div id="hud" class="hud">
+    <div class="hud-row">
+      <div class="score"><span class="score-label">Blocks smashed</span> <span id="score" class="score-value">0</span></div>
+      <button id="new-city" class="new-city" type="button">New city</button>
+    </div>
+    <p id="touch-notice" class="notice" hidden>Best on desktop with a mouse</p>
+  </div>
+  <!-- Launcher controls (src/launcher.js sets the ranges and readouts). -->
+  <div class="controls">
+    <label class="control">
+      <span class="control-name">Power</span>
+      <input id="power" type="range">
+      <output id="power-value" for="power"></output>
+    </label>
+    <label class="control">
+      <span class="control-name">Size</span>
+      <input id="radius" type="range">
+      <output id="radius-value" for="radius"></output>
+    </label>
+    <label class="control">
+      <span class="control-name">Weight</span>
+      <input id="weight" type="range">
+      <output id="weight-value" for="weight"></output>
+    </label>
+    <p class="hint">Click to fire · Scroll: power · [ ]: size</p>
+  </div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

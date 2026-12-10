@@ -1,0 +1,169 @@
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #bfd8ea;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+#app {
+  position: fixed;
+  inset: 0;
+}
+
+#app canvas {
+  display: block;
+}
+
+.back {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 0.55);
+  color: #fff;
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.back:hover,
+.back:focus-visible {
+  background: rgb(0 0 0 / 0.75);
+}
+
+/* Launcher controls (src/launcher.js) */
+.controls {
+  position: fixed;
+  bottom: 12px;
+  left: 12px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 0.55);
+  color: #fff;
+  font-size: 13px;
+}
+
+.control {
+  display: grid;
+  grid-template-columns: 3.5em 150px 3em;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.control input {
+  width: 100%;
+  margin: 0;
+  accent-color: #d2432f;
+}
+
+.control output {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.hint {
+  margin: 6px 0 0;
+  color: rgb(255 255 255 / 0.75);
+  font-size: 12px;
+}
+
+/* Shown when startup fails (e.g. WebGL or WASM unavailable): fail loudly. */
+.fatal {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  left: 16px;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 6px;
+  background: #8b1d1d;
+  color: #fff;
+  font-size: 14px;
+}
+
+/* ?debug overlay (src/debug.js) */
+.debug-overlay {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  margin: 0;
+  padding: 8px 10px;
+  max-width: 60ch;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 0.6);
+  color: #cfe8ff;
+  font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+  white-space: pre-wrap;
+  pointer-events: none;
+}
+
+/* HUD (src/hud.js): top center */
+.hud {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  color: #fff;
+  font-size: 14px;
+}
+
+/* Phones: centered, the HUD would overlap the back link (top left), so drop it below. */
+@media (max-width: 520px) {
+  .hud {
+    top: 52px;
+  }
+}
+
+.hud-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  white-space: nowrap;
+  padding: 6px 8px 6px 14px;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 0.55);
+}
+
+.score-label {
+  color: rgb(255 255 255 / 0.75);
+}
+
+.score-value {
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.new-city {
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 5px;
+  background: #d2432f;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+
+.new-city:hover,
+.new-city:focus-visible {
+  background: #e0563f;
+}
+
+.notice {
+  margin: 0;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 0.55);
+  font-size: 12px;
+}
+
+.notice[hidden] {
+  display: none;
+}
