@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { HZ, INDEX, PLAYER_COUNT, STATE } from '../src/sim/contract.js';
 import { makeFakeRecording } from './fixtures/fakeRecording.js';
 import {
-  angleDiff, smoothAngle, headingOf, computeFocus, computeFacing, computeDown, computeLean, computeGait, expSmooth,
+  angleDiff, smoothAngle, headingOf, computeFocus, computeFacing, computeDown, computeLean, computeGait, computeSpeed, expSmooth,
 } from '../src/playback/motion.js';
 
 const rec = makeFakeRecording();
@@ -117,6 +117,14 @@ test('gait is distance travelled: monotone, and flat while standing', () => {
   // HB moved 0 -> end: 7 yards laterally + 18 downfield, so well over 18 yards in total.
   assert.ok(gait[(rec.ticks - 1) * PLAYER_COUNT + hb] > 18);
   assert.equal(gait[0 * PLAYER_COUNT + hb], 0);
+});
+
+test('speed matches how fast the carrier really moves', () => {
+  const speed = computeSpeed(rec);
+  // HB runs from (3.6, 0) to (4.4, 5) over 1 s in the fake: about 5.06 yd/s.
+  const t = Math.round(2.1 * HZ);
+  assert.ok(Math.abs(speed[t * PLAYER_COUNT + INDEX.HB] - 5.06) < 0.5);
+  assert.ok(speed.every((s) => s >= 0 && Number.isFinite(s)));
 });
 
 test('precomputed arrays are finite and sized ticks * 22', () => {

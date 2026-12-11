@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bannerFor } from '../src/playback/banner.js';
+import { bannerFor, eventChip } from '../src/playback/banner.js';
 
 const result = (over) => ({ yards: 0, end: 'tackle', tick: 10, x: 0, y: 0, tacklerId: 'MIKE', ...over });
 
@@ -45,6 +45,22 @@ test('tone: good for 4+, bad for losses, neutral between', () => {
   assert.equal(bannerFor(result({ yards: 8 })).tone, 'good');
   assert.equal(bannerFor(result({ yards: 2 })).tone, 'neutral');
   assert.equal(bannerFor(result({ yards: -2 })).tone, 'bad');
+});
+
+test('event chip: the latest labelled event within the last second, scrub-safe', () => {
+  const events = [
+    { tick: 0, type: 'snap', who: 'C' },
+    { tick: 20, type: 'engage', who: 'LT', other: 'DE1' },
+    { tick: 27, type: 'exchange', who: 'QB', other: 'HB' },
+    { tick: 78, type: 'broken', who: 'HB', other: 'WILL' },
+  ];
+  assert.equal(eventChip(events, 5).label, 'Snap');
+  assert.equal(eventChip(events, 28).label, 'Exchange');
+  assert.equal(eventChip(events, 60), null);
+  assert.equal(eventChip(events, 80).label, 'Broken tackle!');
+  assert.equal(eventChip(events, 80).age, 2 / 30);
+  assert.equal(eventChip(events, 56).label, 'Exchange', 'still up 29 ticks later');
+  assert.equal(eventChip(events, 57), null, 'gone after a full second');
 });
 
 test('unknown end fails loudly', () => {

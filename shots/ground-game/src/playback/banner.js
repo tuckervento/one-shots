@@ -1,5 +1,29 @@
 // The wording of the result banner. DOM-free.
-const MINUS = '−'; // a real minus sign, not a hyphen
+const CHIP_LABELS = {
+  snap: 'Snap',
+  exchange: 'Exchange',
+  fake: 'Fake!',
+  broken: 'Broken tackle!',
+  shed: 'Defender sheds the block',
+  tackle: 'Tackle',
+};
+const CHIP_TICKS = 30; // one second at 30 Hz
+
+/**
+ * The call-out to show at `tick`: the latest labelled event in the last second, or null.
+ * It depends only on the tick, so scrubbing either way shows the right one.
+ * @returns {{ label: string, age: number } | null} age in seconds
+ */
+export function eventChip(events, tick) {
+  let found = null;
+  for (const event of events) {
+    if (event.tick > tick) break;
+    if (CHIP_LABELS[event.type] && tick - event.tick < CHIP_TICKS) found = event;
+  }
+  return found && { label: CHIP_LABELS[found.type], age: (tick - found.tick) / 30 };
+}
+
+const MINUS ='−'; // a real minus sign, not a hyphen
 
 function yardsText(yards) {
   const rounded = Math.round(yards) + 0; // + 0 turns -0 into 0

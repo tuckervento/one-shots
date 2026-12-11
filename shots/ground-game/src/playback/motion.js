@@ -57,7 +57,8 @@ export function computeFocus(holder) {
   return focus;
 }
 
-function velocityAt(rec, i, t) {
+/** Velocity [vx, vy] in yards/s, measured across a short window around tick t. */
+export function velocityAt(rec, i, t) {
   const a = Math.max(0, t - VELOCITY_WINDOW);
   const b = Math.min(rec.ticks - 1, t + VELOCITY_WINDOW);
   const seconds = (b - a) / HZ;
@@ -114,6 +115,15 @@ export function computeDown(rec) {
 /** 0 upright, 1 leaning into a block with arms out. */
 export function computeLean(rec) {
   return ramp(rec, 1 / LEAN_SECONDS, 1 / LEAN_SECONDS, (s) => s === STATE.ENGAGED);
+}
+
+/** Yards per second, measured over a 0.2 s window so a 30 Hz sim's steps don't make the legs flicker. */
+export function computeSpeed(rec) {
+  const speed = new Float32Array(rec.ticks * PLAYER_COUNT);
+  for (let i = 0; i < PLAYER_COUNT; i++) {
+    for (let t = 0; t < rec.ticks; t++) speed[t * PLAYER_COUNT + i] = Math.hypot(...velocityAt(rec, i, t));
+  }
+  return speed;
 }
 
 /** Cumulative yards each player has run: the stride phase is this, so feet never slide and scrubbing is exact. */
