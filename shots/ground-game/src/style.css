@@ -64,6 +64,7 @@ body {
   color: var(--muted);
   font-size: 14px;
   text-decoration: none;
+  white-space: nowrap;
 }
 
 .back:hover,
@@ -97,6 +98,15 @@ body {
   background: var(--ink);
 }
 
+#playback[aria-busy="true"]::after {
+  content: "Teams are lining up…";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+
 .fatal {
   position: fixed;
   inset: auto 16px 16px;
@@ -113,9 +123,10 @@ body {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  /* Short enough that Snap shows below it without scrolling. */
   #board {
-    height: 56vh;
-    height: 56svh;
+    height: 44vh;
+    height: 44svh;
   }
 
   #panel {

@@ -435,7 +435,7 @@ export function createField({ offense, defense, fontFamily, maxTextureSize, anis
   light.shadow.bias = -0.0004;
   light.shadow.normalBias = 0.04;
   group.add(light, light.target);
-  group.add(new THREE.HemisphereLight('#9db6df', '#2a3a2e', 0.95));
+  group.add(new THREE.HemisphereLight('#dfe8ff', '#4c6b50', 1.7));
   const fill = new THREE.DirectionalLight('#7fa0d8', 0.5);
   fill.position.set(30, 30, -40);
   group.add(fill);

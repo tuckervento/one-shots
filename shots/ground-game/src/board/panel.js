@@ -249,7 +249,7 @@ export function createPanel(el, { onPreset, onRatings, onCarrier, onClearPath, o
     exchangeText.textContent = {
       handoff: `Quarterback hands it to the ${who.toLowerCase()}`,
       pitch: `Quarterback pitches it out to the ${who.toLowerCase()}`,
-      keep: 'Quarterback runs it himself',
+      keep: 'Quarterback keeps it and runs',
     }[mode];
 
     const warn = formationWarnings(play.players);
@@ -261,7 +261,7 @@ export function createPanel(el, { onPreset, onRatings, onCarrier, onClearPath, o
       last.hidden = false;
       lastYards.textContent = yardsText(lastResult.yards);
       lastYards.dataset.tone = Math.round(lastResult.yards) < 0 ? 'loss' : Math.round(lastResult.yards) >= 10 ? 'big' : 'gain';
-      lastSentence.textContent = resultSentence(lastResult, fullName);
+      lastSentence.textContent = resultSentence(lastResult);
     } else {
       last.hidden = true;
     }
@@ -320,7 +320,7 @@ export function createPanel(el, { onPreset, onRatings, onCarrier, onClearPath, o
         carrierButton.textContent = isCarrier ? 'Carries the ball' : 'Give them the ball';
         carrierButton.setAttribute('aria-pressed', String(isCarrier));
         carrierButton.disabled = isCarrier || isCenter;
-        carrierNote.textContent = isCenter ? 'The center snaps the ball, so he can’t carry it.' : isCarrier ? 'Pick another player to hand the ball to someone else.' : '';
+        carrierNote.textContent = isCenter ? 'The center snaps the ball, so can’t carry it.' : isCarrier ? 'Pick another player to hand the ball to someone else.' : '';
         carrierNote.hidden = carrierNote.textContent === '';
         clearButton.disabled = play.players[INDEX[selectedId]].path.length === 0;
       }

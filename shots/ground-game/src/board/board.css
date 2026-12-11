@@ -847,6 +847,16 @@
   .p-results { order: 5; }
   .p-team { order: 6; }
 
+  /* Eight plays in two rows, so Snap stays on screen. */
+  .preset-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .preset-button {
+    padding: 0 4px;
+    font-size: 13px;
+  }
+
   .tool-button {
     min-height: 44px;
     padding: 0 10px;

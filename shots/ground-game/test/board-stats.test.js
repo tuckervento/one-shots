@@ -71,7 +71,7 @@ test('pctText is a whole percent with no -0', () => {
 
 test('resultSentence says how the play ended', () => {
   assert.equal(resultSentence({ yards: 50, end: 'td', tacklerId: null }), 'Touchdown!');
-  assert.equal(resultSentence({ yards: 3, end: 'tackle', tacklerId: 'MIKE' }), 'Tackled by MIKE');
+  assert.equal(resultSentence({ yards: 3, end: 'tackle', tacklerId: 'MIKE' }), 'Tackled by the middle linebacker');
   assert.equal(resultSentence({ yards: 8, end: 'oob', tacklerId: null }), 'Pushed out of bounds');
   assert.equal(resultSentence({ yards: 0, end: 'stopped', tacklerId: null }), 'Stopped in a pile');
   assert.equal(resultSentence({ yards: 9, end: 'time', tacklerId: null }), 'Time ran out');

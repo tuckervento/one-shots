@@ -36,10 +36,10 @@ function html(name, className, parent, text) {
   return node;
 }
 
-// Disc radius in yards from weight, so a size slider is visible on the board.
+// Disc radius in yards from weight, so a size slider is visible on the board. Linemen stand
+// 1.4 yards apart: at average size their discs must stay under 0.7 or they hide each other.
 let radiusBoost = 1;
-const radiusFor = (mass) => 0.74 * Math.pow(mass / 250, 0.8) * radiusBoost;
-
+const radiusFor = (mass) => 0.6 * Math.sqrt(mass / 250) * radiusBoost;
 
 export function createBoard(el, { onPlayChange, onSelect }) {
   let state = null;
@@ -148,7 +148,7 @@ export function createBoard(el, { onPlayChange, onSelect }) {
     for (const n of Object.values(nodes)) n.hit.setAttribute('r', hitRadius);
     for (const { node, side } of numbers) node.setAttribute('x', side * (width / 2 - 2.4));
     // Small screens get a little bigger discs so the labels stay readable.
-    radiusBoost = Math.min(1.3, Math.max(1, 17 / pixelsPerYard));
+    radiusBoost = Math.min(1.05, Math.max(1, 17 / pixelsPerYard));
     for (const n of Object.values(nodes)) n.r = 0;
     if (state) render(state);
     const fontSize = Math.max(0.75, 9.5 / pixelsPerYard);

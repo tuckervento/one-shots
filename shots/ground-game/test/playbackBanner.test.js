@@ -36,7 +36,7 @@ test('out of bounds is noted', () => {
 });
 
 test('tackle names the tackler; stopped and time are worded', () => {
-  assert.match(bannerFor(result({ yards: 4 })).detail, /MIKE/);
+  assert.match(bannerFor(result({ yards: 4 })).detail, /the middle linebacker/);
   assert.match(bannerFor(result({ yards: 0, end: 'stopped', tacklerId: null })).detail, /stopped/i);
   assert.match(bannerFor(result({ yards: 3, end: 'time', tacklerId: null })).detail, /time/i);
 });

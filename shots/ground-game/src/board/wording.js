@@ -1,9 +1,11 @@
 // Result wording. Yards can be fractional and rounding can produce -0: every number the
-// visitor reads goes through here.
+// visitor reads goes through here, on the board and in the 3D playback alike.
+import { fullName } from './names.js';
+
 const MINUS = '−';
 
 /** Rounds half away from zero, and turns -0 into 0. */
-function round(n, digits = 0) {
+export function round(n, digits = 0) {
   if (!Number.isFinite(n)) throw new Error(`wording: expected a finite number, got ${n}`);
   const f = 10 ** digits;
   const r = Math.sign(n) * Math.round(Math.abs(n) * f) / f;
@@ -40,10 +42,10 @@ export function pctText(pct) {
   return `${round(pct)}%`;
 }
 
-export function resultSentence(result, nameOf = (id) => id) {
+export function resultSentence(result) {
   switch (result.end) {
     case 'td': return 'Touchdown!';
-    case 'tackle': return result.tacklerId ? `Tackled by ${nameOf(result.tacklerId)}` : 'Tackled';
+    case 'tackle': return result.tacklerId ? `Tackled by the ${fullName(result.tacklerId).toLowerCase()}` : 'Tackled';
     case 'oob': return 'Pushed out of bounds';
     case 'stopped': return 'Stopped in a pile';
     case 'time': return 'Time ran out';
