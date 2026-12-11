@@ -40,16 +40,10 @@ export function pctText(pct) {
   return `${round(pct)}%`;
 }
 
-/** Plain average to one decimal ("5.4"), keeping a real minus sign. */
-export function avgText(avg) {
-  const r = round(avg, 1);
-  return r < 0 ? `${MINUS}${(-r).toFixed(1)}` : r.toFixed(1);
-}
-
-export function resultSentence(result) {
+export function resultSentence(result, nameOf = (id) => id) {
   switch (result.end) {
     case 'td': return 'Touchdown!';
-    case 'tackle': return result.tacklerId ? `Tackled by ${result.tacklerId}` : 'Tackled';
+    case 'tackle': return result.tacklerId ? `Tackled by ${nameOf(result.tacklerId)}` : 'Tackled';
     case 'oob': return 'Pushed out of bounds';
     case 'stopped': return 'Stopped in a pile';
     case 'time': return 'Time ran out';
