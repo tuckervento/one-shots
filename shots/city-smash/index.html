@@ -15,7 +15,6 @@
   <div id="hud" class="hud">
     <div class="hud-row">
       <div class="score"><span class="score-label">Blocks smashed</span> <span id="score" class="score-value">0</span></div>
-      <button id="new-city" class="new-city" type="button">New city</button>
     </div>
     <p id="touch-notice" class="notice" hidden>Best on desktop with a mouse</p>
   </div>
@@ -36,7 +35,9 @@
       <input id="weight" type="range">
       <output id="weight-value" for="weight"></output>
     </label>
-    <p class="hint">Click to fire · Scroll: power · [ ]: size</p>
+    <p id="hint" class="hint">Click to fire · Scroll: power · [ ]: size</p>
+    <button id="free-camera" class="free-camera" type="button">Free camera (C)</button>
+    <button id="new-city" class="new-city" type="button">New city (N)</button>
   </div>
   <script type="module" src="/src/main.js"></script>
 </body>

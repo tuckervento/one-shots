@@ -1,63 +1,70 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { collapseImpulse, groundLayerIds, buildingCenters, largestBuildingId, COLLAPSE_OUTWARD_SPEED } from '../src/collapse.js';
+import { bringDown, dropMotion, toppleMotion, largestBuildingId, DROP_TUMBLE, TOPPLE_SPEED } from '../src/collapse.js';
 
 const fixedRand = (value) => () => value;
+const close = (a, b, what) => assert.ok(Math.abs(a - b) < 1e-9, `${what}: ${a} vs ${b}`);
 
-test('collapseImpulse pushes a chunk horizontally away from the building axis at the outward speed', () => {
-  const { velocity } = collapseImpulse({ x: 13, y: 20, z: 4 }, { x: 10, z: 0 }, fixedRand(0.5));
-  // Direction (3, 4) / 5 from the axis, scaled to COLLAPSE_OUTWARD_SPEED, no vertical part.
-  assert.ok(Math.abs(velocity.x - (COLLAPSE_OUTWARD_SPEED * 3) / 5) < 1e-12);
-  assert.ok(Math.abs(velocity.z - (COLLAPSE_OUTWARD_SPEED * 4) / 5) < 1e-12);
-  assert.equal(velocity.y, 0);
+test('a dropped chunk is not pushed, and tumbles within +-DROP_TUMBLE', () => {
+  const values = [0, 1, 0.5];
+  let i = 0;
+  const motion = dropMotion(() => values[i++])({ x: 3, y: 9, z: 4 });
+  assert.deepEqual(motion.velocity, { x: 0, y: 0, z: 0 });
+  assert.deepEqual(motion.angularVelocity, { x: -DROP_TUMBLE, y: DROP_TUMBLE, z: 0 });
 });
 
-test('collapseImpulse tumbles within +-tumble per axis, deterministically for the same random sequence', () => {
-  const seq = () => { let i = 0; const values = [0, 1 - 1e-9, 0.25]; return () => values[i++ % values.length]; };
-  const a = collapseImpulse({ x: 1, z: 0 }, { x: 0, z: 0 }, seq(), { tumble: 0.6 });
-  const b = collapseImpulse({ x: 1, z: 0 }, { x: 0, z: 0 }, seq(), { tumble: 0.6 });
-  assert.deepEqual(a, b);
-  assert.ok(Math.abs(a.angularVelocity.x - -0.6) < 1e-9, `x=${a.angularVelocity.x}`);
-  assert.ok(Math.abs(a.angularVelocity.y - 0.6) < 1e-6, `y=${a.angularVelocity.y}`);
-  assert.ok(Math.abs(a.angularVelocity.z - -0.3) < 1e-9, `z=${a.angularVelocity.z}`);
+// A 1x1 column of blocks standing at x = 4..5, on a floor at y = 2 held up at (1.5, 0.5): it should fall toward +x.
+const column = [0, 1, 2, 3].map((i) => ({ id: i, x: 4, y: 2 + i, z: 0, buildingId: 0 }));
+const leaning = { ids: [0, 1, 2, 3], y: 2, support: { x: 1.5, z: 0.5 } };
+
+test('a toppling section falls away from its support, faster the higher up', () => {
+  const motion = toppleMotion(leaning, column, fixedRand(0.5));
+  const low = motion({ x: 4.5, y: 3, z: 0.5 });
+  const high = motion({ x: 4.5, y: 12, z: 0.5 });
+  close(low.velocity.x, 1 * TOPPLE_SPEED, 'low vx');
+  close(high.velocity.x, 10 * TOPPLE_SPEED, 'high vx');
+  close(high.velocity.z, 0, 'no sideways motion');
+  assert.ok(high.velocity.y < 0, 'the far side goes down');
 });
 
-test('a chunk on the building axis gets no horizontal push', () => {
-  const { velocity } = collapseImpulse({ x: 10, y: 5, z: 0 }, { x: 10, z: 0 }, fixedRand(0.5));
-  assert.deepEqual(velocity, { x: 0, y: 0, z: 0 });
+test('every chunk of a toppling section turns together, as one rigid piece', () => {
+  const motion = toppleMotion(leaning, column, fixedRand(0.5));
+  const a = { x: 4.5, y: 5, z: 0.5 };
+  const b = { x: 6.5, y: 15, z: 3.5 };
+  const ma = motion(a);
+  const mb = motion(b);
+  assert.deepEqual(ma.angularVelocity, mb.angularVelocity);
+  // Rigid motion never changes the distance between two points: relative velocity is perpendicular to the line joining them.
+  const along = (mb.velocity.x - ma.velocity.x) * (b.x - a.x) + (mb.velocity.y - ma.velocity.y) * (b.y - a.y) + (mb.velocity.z - ma.velocity.z) * (b.z - a.z);
+  close(along, 0, 'stretch rate');
 });
 
-test('groundLayerIds returns exactly the y = 0 ids of one building, and throws for a building with none', () => {
-  const blocks = [
-    { id: 0, x: 0, y: 0, z: 0, buildingId: 0 },
-    { id: 1, x: 1, y: 0, z: 0, buildingId: 0 },
-    { id: 2, x: 0, y: 1, z: 0, buildingId: 0 },
-    { id: 3, x: 5, y: 0, z: 0, buildingId: 1 },
-  ];
-  assert.deepEqual(groundLayerIds(blocks, 0), [0, 1]);
-  assert.deepEqual(groundLayerIds(blocks, 1), [3]);
-  assert.throws(() => groundLayerIds(blocks, 7), /building 7 has no ground-layer blocks/);
+test('a section balanced over its support still topples, in a random direction', () => {
+  const balanced = { ...leaning, support: { x: 4.5, z: 0.5 } };
+  const top = { x: 4.5, y: 12, z: 0.5 };
+  const east = toppleMotion(balanced, column, fixedRand(0))(top).velocity;
+  const south = toppleMotion(balanced, column, fixedRand(0.25))(top).velocity;
+  close(east.x, 10 * TOPPLE_SPEED, 'angle 0 goes +x');
+  close(south.z, 10 * TOPPLE_SPEED, 'a quarter turn goes +z');
 });
 
-test('buildingCenters gives each building its footprint center', () => {
-  const blocks = [
-    { id: 0, x: 0, y: 0, z: 0, buildingId: 0 },
-    { id: 1, x: 3, y: 4, z: 1, buildingId: 0 }, // footprint x 0..4, z 0..2
-    { id: 2, x: 10, y: 0, z: -2, buildingId: 1 }, // single cell x 10..11, z -2..-1
-  ];
-  const centers = buildingCenters(blocks);
-  assert.deepEqual(centers.get(0), { x: 2, z: 1 });
-  assert.deepEqual(centers.get(1), { x: 10.5, z: -1.5 });
-  assert.equal(centers.size, 2);
+test('bringDown lets every section go with its own motion, and returns all the ids', () => {
+  const calls = [];
+  const physics = { releaseAsChunks: (ids, { impulseFor }) => calls.push({ ids, motion: impulseFor({ x: 4.5, y: 12, z: 0.5 }) }) };
+  const ids = bringDown({ dropped: [0], toppled: [{ ...leaning, ids: [1, 2, 3] }] }, { physics, blocks: column, rand: fixedRand(0.5) });
+  assert.deepEqual(ids, [0, 1, 2, 3]);
+  assert.deepEqual(calls.map((c) => c.ids), [[0], [1, 2, 3]]);
+  assert.equal(calls[0].motion.velocity.x, 0, 'dropped');
+  assert.ok(calls[1].motion.velocity.x > 0, 'toppled');
+  calls.length = 0;
+  assert.deepEqual(bringDown({ dropped: [], toppled: [] }, { physics, blocks: column, rand: fixedRand(0.5) }), []);
+  assert.equal(calls.length, 0, 'nothing to bring down');
 });
 
-test('collapseImpulse rejects bad input loudly', () => {
-  const rand = fixedRand(0.5);
-  assert.throws(() => collapseImpulse({ x: NaN, z: 0 }, { x: 0, z: 0 }, rand), /chunkCenter/);
-  assert.throws(() => collapseImpulse({ x: 0, z: 0 }, null, rand), /buildingCenter/);
-  assert.throws(() => collapseImpulse({ x: 0, z: 0 }, { x: 0, z: 0 }, 0.5), /rand to be a function/);
-  assert.throws(() => collapseImpulse({ x: 0, z: 0 }, { x: 0, z: 0 }, rand, { outward: -1 }), /outward/);
-  assert.throws(() => collapseImpulse({ x: 0, z: 0 }, { x: 0, z: 0 }, rand, { tumble: Infinity }), /tumble/);
+test('collapse motion rejects bad input loudly', () => {
+  assert.throws(() => dropMotion(0.5), /rand to be a function/);
+  assert.throws(() => toppleMotion(leaning, column, 0.5), /rand to be a function/);
+  assert.throws(() => toppleMotion({ ...leaning, ids: [] }, column, fixedRand(0.5)), /no blocks/);
 });
 
 test('largestBuildingId picks the building with the most blocks (lowest id on a tie)', () => {

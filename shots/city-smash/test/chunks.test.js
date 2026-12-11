@@ -28,8 +28,8 @@ function hollowShell(w, d, h, slabEvery) {
   return blocks;
 }
 
-test('MAX_CHUNK defaults to 3', () => {
-  assert.equal(MAX_CHUNK, 3);
+test('MAX_CHUNK defaults to 5', () => {
+  assert.equal(MAX_CHUNK, 5);
 });
 
 test('every input block is in exactly one chunk', () => {

@@ -9,7 +9,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { generateCity, mulberry32 } from '../src/city.js';
 import { createStructure } from '../src/structure.js';
 import { createPhysics, FIXED_DT } from '../src/physics.js';
-import { buildingCenters, collapseImpulse } from '../src/collapse.js';
+import { bringDown } from '../src/collapse.js';
 import { createAutofire } from '../src/debug.js';
 import { launchOrigin } from '../src/trajectory.js';
 import { BARREL_LENGTH } from '../src/render.js';
@@ -39,20 +39,7 @@ export async function runAutofire({ physicsOptions = {}, onBall = null, quiet = 
   const { blocks, launcher } = world;
   const physics = createPhysics(RAPIER, blocks, physicsOptions);
   const structure = createStructure(blocks);
-  const centers = buildingCenters(blocks);
   const rand = mulberry32(SEED);
-
-  function releaseCollapse(ids) {
-    const byBuilding = new Map();
-    for (const id of ids) {
-      const b = blocks[id].buildingId;
-      if (!byBuilding.has(b)) byBuilding.set(b, []);
-      byBuilding.get(b).push(id);
-    }
-    for (const [b, group] of byBuilding) {
-      physics.releaseAsChunks(group, { impulseFor: (c) => collapseImpulse(c, centers.get(b), rand) });
-    }
-  }
 
   // Same shot geometry as launcher.js recompute().
   let aim = { ...launcher.target };
@@ -88,10 +75,7 @@ export async function runAutofire({ physicsOptions = {}, onBall = null, quiet = 
     autofire.frame(FIXED_DT);
     const t0 = cpuMs();
     const hit = physics.step();
-    if (hit.length > 0) {
-      const fall = structure.release(hit);
-      if (fall.length > 0) releaseCollapse(fall);
-    }
+    if (hit.length > 0) bringDown(structure.release(hit), { physics, blocks, rand });
     const t1 = cpuMs();
     if (physics.retiredCount() > 0 && physics.quietSteps() * FIXED_DT >= QUIET_SECONDS) physics.collectGarbage({ budgetMs: GC_BUDGET_MS });
     const t2 = cpuMs();

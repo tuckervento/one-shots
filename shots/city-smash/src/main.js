@@ -6,7 +6,7 @@ import { generateCity, mulberry32 } from './city.js';
 import { createStructure } from './structure.js';
 import { createPhysics, FIXED_DT } from './physics.js';
 import { createFixedStepper } from './loop.js';
-import { buildingCenters, collapseImpulse, groundLayerIds, largestBuildingId } from './collapse.js';
+import { bringDown, largestBuildingId } from './collapse.js';
 import { createDebug } from './debug.js';
 import { createLauncher } from './launcher.js';
 import { createScore } from './score.js';
@@ -44,7 +44,6 @@ function buildWorld(worldData, hud) {
   // `view` is created below; the callback only runs once balls exist.
   const physics = createPhysics(RAPIER, blocks, { onBallRemoved: (body) => view.removeBall(body) });
   const structure = createStructure(blocks);
-  const centers = buildingCenters(blocks);
   const rand = mulberry32(worldData.seed ?? 1);
   const view = createView(document.getElementById('app'), worldData);
   const controls = createLauncher({ view, physics, launcher });
@@ -52,20 +51,10 @@ function buildWorld(worldData, hud) {
   const stepper = createFixedStepper(stepWorld, FIXED_DT, MAX_STEPS_PER_FRAME, { catchUpMs: CATCH_UP_MS });
   let collapses = 0;
 
-  // Blocks structural analysis says must fall: released as rigid chunks, each
-  // pushed away from its own building's axis with a little tumble so the
-  // failing section actually comes down instead of standing on itself.
-  function releaseCollapse(ids) {
-    const byBuilding = new Map();
-    for (const id of ids) {
-      const buildingId = blocks[id].buildingId;
-      if (!byBuilding.has(buildingId)) byBuilding.set(buildingId, []);
-      byBuilding.get(buildingId).push(id);
-    }
-    for (const [buildingId, group] of byBuilding) {
-      const center = centers.get(buildingId);
-      physics.releaseAsChunks(group, { impulseFor: (chunkCenter) => collapseImpulse(chunkCenter, center, rand) });
-    }
+  // Brings down what structural analysis says must fall, as rigid chunks.
+  function collapse(fall) {
+    const ids = bringDown(fall, { physics, blocks, rand });
+    if (ids.length === 0) return;
     score.track(ids); // chunk releases are never reported by physics.step()
     collapses++;
   }
@@ -79,15 +68,16 @@ function buildWorld(worldData, hud) {
     controls.afterStep();
     if (hit.length === 0) return;
     score.track(hit);
-    const fall = structure.release(hit);
-    if (fall.length > 0) releaseCollapse(fall);
+    collapse(structure.release(hit));
   }
 
-  // Dev aid: knock out a building's whole ground layer, through the same path as a real hit.
+  // Dev aid: topple what's left of a building from the ground up.
   function collapseBuilding(buildingId) {
-    const ground = groundLayerIds(blocks, buildingId);
-    const fall = structure.release(ground);
-    releaseCollapse([...ground, ...fall]);
+    const ids = blocks.filter((b) => b.buildingId === buildingId && structure.isFrozen(b.id)).map((b) => b.id);
+    if (ids.length === 0) throw new Error(`collapseBuilding: building ${buildingId} has no standing blocks`);
+    structure.release(ids);
+    const mean = (axis) => ids.reduce((sum, id) => sum + blocks[id][axis] + 0.5, 0) / ids.length;
+    collapse({ dropped: [], toppled: [{ buildingId, ids, y: 0, support: { x: mean('x'), z: mean('z') } }] });
   }
 
   // DevTools aid (?debug): aim at `target` if given, then fire with the current
@@ -115,6 +105,10 @@ function buildWorld(worldData, hud) {
     seed: worldData.seed,
     frame,
     view,
+    setFreeCamera(on) {
+      view.setFreeCamera(on);
+      controls.setAiming(!on); // the mouse moves one or the other
+    },
     debugDeps: {
       physics,
       blocks,
@@ -122,12 +116,13 @@ function buildWorld(worldData, hud) {
       world: {
         launcher: controls,
         seed: worldData.seed,
-        buildings: centers.size,
+        buildings: new Set(blocks.map((b) => b.buildingId)).size,
         structure,
         collapseBuilding,
         largestBuildingId: () => largestBuildingId(blocks),
         collapses: () => collapses,
         score: () => score.value(),
+        camera: () => view.camera.position.toArray(),
       },
     },
     destroy() {
@@ -160,12 +155,21 @@ async function main() {
     const worldData = { seed, ...generateCity(seed) }; // generate first: a bad seed must not leave us with no world
     current.destroy();
     current = null;
+    freeCamera = false; // the new world's view starts at the cannon
+    hud.setFreeCamera(false);
     hud.setScore(0);
     run(buildWorld(worldData, hud));
     if (debug) debug.bind(current.debugDeps);
   }
 
-  const hud = createHud({ onNewCity: () => newCity() });
+  let freeCamera = false;
+  function toggleCamera() {
+    freeCamera = !freeCamera;
+    current.setFreeCamera(freeCamera);
+    hud.setFreeCamera(freeCamera);
+  }
+
+  const hud = createHud({ onNewCity: () => newCity(), onToggleCamera: toggleCamera });
   const first = buildWorld(initialWorld(params), hud);
   debug = createDebug({ params, ...first.debugDeps, app: { newCity } });
   run(first);

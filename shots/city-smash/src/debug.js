@@ -96,6 +96,7 @@ export function createDebug({ params, physics, blocks, fire, world, app }) {
         largestBuildingId: deps.world.largestBuildingId,
         launcher: deps.world.launcher,
         score: deps.world.score,
+        camera: deps.world.camera,
       });
     }
     if (bench) bench = freshBench();
