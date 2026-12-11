@@ -17,7 +17,7 @@ const QB_DECOY = 2.5;
 const RIDE = { speed: 2, until: 1.2 }; // a quarterback keeping it waits this long for a fake to develop
 const WAIT_Y = -1; // a man waiting for a pitch stays behind the line
 const PATIENCE = { pace: 0.75, latest: 1.4 }; // share of top speed he'll average to the hole; seconds
-const TIRED = { from: 15, over: 20, loss: 0.08 }; // a runner slows a little on a long run
+const TIRED = { from: 12, over: 15, loss: 0.12 }; // a runner slows a little on a long run
 
 /** Where the play is headed: from the runner, along what's left of his arrow, then upfield. */
 export function runningLane(w) {

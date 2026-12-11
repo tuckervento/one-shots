@@ -18,7 +18,7 @@ export const REACTION_SPREAD = 0.1; // each defender's own, plus or minus, every
 const CHASE_LAG = 0.1; // once he's locked on
 
 // Reading: before he knows who has it.
-const FULL_FLOW = 7; // summed sideways yd/s of backs and pullers that counts as everyone going
+const FULL_FLOW = 4; // summed sideways yd/s of backs and pullers that counts as everyone going
 const PULLING = { speed: 2.5, depth: -1.2 }; // a lineman moving sideways behind the line
 const DOWNHILL = 3; // a back coming this fast (yd/s) is a threat to the line
 const LB_SLIDE = 2;
@@ -26,7 +26,7 @@ const SAFETY_SLIDE = 3;
 const DL_CHARGE_Y = -0.8;
 const LB_FILL_Y = 1;
 const SAFETY_FILL_Y = 6;
-const SAFETY_READ_SPEED = 3.5; // the last line doesn't commit until it's sure
+const SAFETY_READ_SPEED = 3; // the last line doesn't commit until it's sure
 const DEEP = 6; // a safety lined up shallower than this plays like a linebacker
 const COVER_WITHIN = 3; // a corner with no receiver this close across the field isn't covering anyone
 const FORCE_Y = 3;

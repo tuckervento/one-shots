@@ -54,8 +54,8 @@ export const PRESETS = [
     name: 'Dive',
     blurb: 'Straight up the middle behind the fullback. Nothing fancy.',
     play: makePlay(I_FORM, 'HB', {
-      HB: [[0.6, -2], [0.8, 2], [0.8, 8]],
-      FB: [[0.8, -1], [0.8, 3]],
+      HB: [[0.3, -2], [0.4, 1]],
+      FB: [[0.4, -1], [0.2, 3]],
     }),
   },
   {
@@ -105,7 +105,7 @@ export const PRESETS = [
     name: 'Spread Run',
     blurb: 'Receivers everywhere pull the defense wide, then the run goes up the middle.',
     play: makePlay(SPREAD, 'HB', {
-      HB: [[0.6, -4.6], [-0.6, -3], [-1, 0], [-1, 8]],
+      HB: [[0.6, -4.6], [-0.6, -3], [-1, 0.5]],
     }),
   },
   {
