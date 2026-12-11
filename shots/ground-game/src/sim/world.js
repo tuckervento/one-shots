@@ -3,11 +3,13 @@ import { HZ, INDEX, PLAYER_IDS, isOffense } from './contract.js';
 import { alignDefense } from './align.js';
 import { bodyFor } from './bodies.js';
 import { REACTION, REACTION_SPREAD, createMind, takeSnapshot } from './defense.js';
+import { distanceToLine } from './geometry.js';
 import { HANDOFF_REACH, exchangeMode, meshPoint, routeDistance } from './exchange.js';
 import { bell, playerStream } from './rng.js';
 
 const FORM = 0.14; // how much a player's power varies from one play to the next
 const SHOTGUN_Y = -3; // a quarterback deeper than this takes a longer snap
+const LEADS_WITHIN = 2.5; // yards from the runner's arrow
 const SNAP_SECONDS = { under: 0.2, shotgun: 0.5 };
 
 export function createWorld(play, ratings, seed) {
@@ -31,6 +33,7 @@ export function createWorld(play, ratings, seed) {
     fakers: play.players.filter((p) => p.path.length > 0 && p.id !== play.carrier && p.id !== 'QB'
       && ['FB', 'HB', 'TE', 'X', 'Z'].includes(p.id) && routeDistance(p, qb) <= HANDOFF_REACH).map((p) => INDEX[p.id]),
     faked: new Set(), // those who have already done it
+    leads: leadBlockers(play),
     history: [takeSnapshot(players, holder, 0)], // one per tick
     blocks: [],
     locks: new Map(),
@@ -66,4 +69,16 @@ function createPlayer(spot, index, ratings, seed) {
   };
 }
 
-export const seconds = (w) => w.tick / HZ;
+/** Players whose arrows take them through the hole the carrier is aiming for. */
+function leadBlockers(play) {
+  const carrier = play.players[INDEX[play.carrier]];
+  const route = [{ x: carrier.x, y: carrier.y }, ...carrier.path];
+  const last = route.at(-1);
+  route.push({ x: last.x, y: last.y + 8 });
+  return play.players
+    .filter((p) => p.id !== play.carrier && p.id !== 'QB' && p.path.length > 0)
+    .filter((p) => p.path.at(-1).y > 0 && distanceToLine(p.path.at(-1), route) < LEADS_WITHIN)
+    .map((p) => INDEX[p.id]);
+}
+
+export const seconds =(w) => w.tick / HZ;

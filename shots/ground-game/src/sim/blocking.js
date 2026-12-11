@@ -3,7 +3,8 @@
 //
 // A block is one defender and one or two blockers: { defender, blockers, noise, spent,
 // limit, since, carry }. Everyone in it points at it through `player.block`.
-import { HZ, INDEX, isOffense } from './contract.js';
+import { HZ, INDEX } from './contract.js';
+import { clamp, closestOnLine, distance } from './geometry.js';
 
 const DT = 1 / HZ;
 
@@ -21,23 +22,23 @@ const PUSH = { speed: 1.5, slope: 2.5 };
 const FIGHT = 0.7; // yd/s a blocked defender can drag the block toward the play
 const CARRY = { seconds: 0.35, max: 2.5 }; // momentum from the collision
 const ARMS = 0.8; // how far apart they hold each other
+const SEAL = { turn: 1.5, reach: 5, on: 0.3 }; // radians/s, and yards from the lane
 
 // Getting off it.
-const SHED = { rate: 0.45, slope: 5, doubled: 0.6, runnerNear: 1.5, runnerPast: 3 };
+const SHED = { rate: 0.25, slope: 5, doubled: 0.6, runnerNear: 3, runnerPast: 3 };
 const RUNNER_NEAR = 3;
 const RUNNER_PAST = 0.5;
 
 // Choosing a target.
-const PATH_VISION = 2.4; // on his arrow, a blocker only picks up what's close...
+const PATH_VISION = { line: 2.4, beyond: 5.5 }; // on his arrow, a blocker only picks up what's close (linebackers come fast)...
 const PATH_CONE = Math.cos((78 * Math.PI) / 180); // ...and in front of him
 const LINEMAN_BONUS = 3;
 const LINEMAN_REACH = 2.6;
 const LANE_WEIGHT = 0.5;
+const LEVERAGE = 0.6;
 const STICK = 0.8; // prefer the man he's already going for
 const BEATEN = 1.5; // a defender this far behind the runner isn't worth blocking
 const DOUBLE_REACH = 2.2;
-
-const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 /** Is `blocker` close to `defender` and roughly between him and the runner? */
 export function canEngage(blocker, defender, carrier) {
@@ -97,12 +98,15 @@ export function assignBlocks(w, lane) {
       const dx = d.x - b.x;
       const dy = d.y - b.y;
       const gap = Math.hypot(dx, dy);
-      let cost = gap;
+      const spot = closestOnLine(d, lane);
+      const off = distance(d, spot);
+      let cost = gap + LANE_WEIGHT * off;
+      // Already between him and the lane: he can seal. On the wrong side of him: he can't.
+      if (off > SEAL.on) cost -= (LEVERAGE * (dx * (d.x - spot.x) + dy * (d.y - spot.y))) / ((gap || 1) * off);
       if (heading !== null) {
-        if (gap > PATH_VISION || (dx * heading.x + dy * heading.y) / (gap || 1) < PATH_CONE) continue;
+        if (gap > (d.role === 'DL' ? PATH_VISION.line : PATH_VISION.beyond) || (dx * heading.x + dy * heading.y) / (gap || 1) < PATH_CONE) continue;
       } else {
         if (d.y < runner.y - BEATEN) continue;
-        cost += LANE_WEIGHT * distanceToLane(d, lane);
         if (d.role === 'DL' && gap < LINEMAN_REACH) cost -= LINEMAN_BONUS;
       }
       if (before === d.index) cost -= STICK;
@@ -141,20 +145,6 @@ function headingToPath(b) {
   return d < 1e-6 ? { x: 0, y: 1 } : { x: dx / d, y: dy / d };
 }
 
-function distanceToLane(p, lane) {
-  let best = Infinity;
-  for (let i = 1; i < lane.length; i++) {
-    const a = lane[i - 1];
-    const b = lane[i];
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const lengthSq = dx * dx + dy * dy;
-    const t = lengthSq === 0 ? 0 : clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / lengthSq, 0, 1);
-    best = Math.min(best, Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy));
-  }
-  return best;
-}
-
 /** Starts a block wherever a free blocker has reached a defender. */
 export function engage(w) {
   const runner = w.players[w.runner];
@@ -162,6 +152,8 @@ export function engage(w) {
     for (const d of standing(w)) {
       if (!canEngage(b, d, runner) || locked(w, b, d)) continue;
       if (d.block !== null && (d.block.blockers.length > 1 || b.target !== d.index)) continue;
+      // Leave a man to the teammate who's coming for him, and carry on to your own.
+      if (b.target !== -1 && b.target !== d.index && w.players.some((o) => o.target === d.index && o.block === null)) continue;
       const speedGap = Math.hypot(d.vx, d.vy) - Math.hypot(b.vx, b.vy);
       if (b.rand() >= latchChance(speedGap)) {
         lock(w, b, d);
@@ -193,14 +185,34 @@ export function engage(w) {
 
 const edgeOf = (block) => blockEdge(block.blockers.map((b) => b.power), block.defender.power, block.noise);
 
+/**
+ * One tick of a blocker working his body between the defender and the running lane.
+ * @param facing unit vector from the blocker to the defender
+ * @returns the new facing
+ */
+export function sealDirection(facing, defender, lane, edge) {
+  const spot = closestOnLine(defender, lane);
+  const ax = defender.x - spot.x;
+  const ay = defender.y - spot.y;
+  const gap = Math.hypot(ax, ay);
+  if (gap > SEAL.reach || gap < SEAL.on) return facing;
+  const angle = Math.atan2(facing.x * ay - facing.y * ax, facing.x * ax + facing.y * ay);
+  const most = SEAL.turn * DT * clamp(0.5 + 2 * edge, 0, 1); // a blocker who's losing can't turn anyone
+  const turn = clamp(angle, -most, most);
+  const cos = Math.cos(turn);
+  const sin = Math.sin(turn);
+  return { x: facing.x * cos - facing.y * sin, y: facing.x * sin + facing.y * cos };
+}
+
 /** Moves everyone who's in a block. `wants` is each defender's desired velocity, by index. */
-export function driveBlocks(w, wants) {
+export function driveBlocks(w, wants, lane) {
   for (const block of w.blocks) {
     const { defender: d, blockers: [first] } = block;
     let nx = d.x - first.x;
     let ny = d.y - first.y;
     const gap = Math.hypot(nx, ny);
     if (gap < 1e-6) { nx = 0; ny = 1; } else { nx /= gap; ny /= gap; }
+    ({ x: nx, y: ny } = sealDirection({ x: nx, y: ny }, d, lane, edgeOf(block)));
 
     const push = PUSH.speed * Math.tanh(PUSH.slope * edgeOf(block));
     const carry = Math.max(0, 1 - ((w.tick - block.since) * DT) / CARRY.seconds);

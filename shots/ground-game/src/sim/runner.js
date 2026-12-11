@@ -8,6 +8,7 @@ const DANGER = 1.2;
 const TURN = 0.35; // per radian
 const FOLLOW_BEHIND_LINE = 1.5; // trust the play until the line of scrimmage...
 const FOLLOW_PAST_LINE = 0.6; // ...then trust his eyes
+const UPFIELD_BEHIND_LINE = 0.4; // gaining ground matters less than getting to the hole
 const SIDELINE = 1.5; // cost of a direction that runs out of bounds
 
 // How scary each kind of body in the way is, and from how far.
@@ -26,6 +27,7 @@ export function chooseHeading(runner, others, follow) {
   const moving = Math.hypot(runner.vx, runner.vy) > 0.5;
   const current = moving ? Math.atan2(runner.vy, runner.vx) : Math.atan2(follow.y, follow.x);
   const followWeight = runner.y < 0 ? FOLLOW_BEHIND_LINE : FOLLOW_PAST_LINE;
+  const upfield = runner.y < 0 ? UPFIELD_BEHIND_LINE : 1;
   const reach = runner.speed * LOOKAHEAD.at(-1) + 6;
   const near = others.filter((o) => !o.down && Math.abs(o.x - runner.x) < reach && Math.abs(o.y - runner.y) < reach);
 
@@ -48,7 +50,7 @@ export function chooseHeading(runner, others, follow) {
       }
     }
     const out = Math.abs(runner.x + hx * speed * LOOKAHEAD.at(-1)) > HALF_WIDTH ? SIDELINE : 0;
-    const score = hy - (DANGER * danger) / LOOKAHEAD.length - TURN * turn
+    const score = upfield * hy - (DANGER * danger) / LOOKAHEAD.length - TURN * turn
       + followWeight * (hx * follow.x + hy * follow.y) - out;
     if (score > bestScore) {
       bestScore = score;

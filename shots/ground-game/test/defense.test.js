@@ -40,6 +40,14 @@ test('linebackers flow with the backs before anyone has the ball, and fill when 
   assert.ok(filling.y < -2, `should come downhill, wants ${filling.x}, ${filling.y}`);
 });
 
+test('a corner with nobody to cover comes up to help against the run; one with a receiver stays with him', () => {
+  const downhill = { HB: { vy: 6 } };
+  const free = defenderIntent(defender('CB2', 9, 6), look({ moved: downhill }));
+  assert.ok(free.y < -1, `should step up, wants ${free.y}`);
+  const covering = defenderIntent(defender('CB2', 13, 6), look({ moved: downhill }));
+  assert.ok(Math.abs(covering.y) < 1e-9, `should stay with Z, wants ${covering.y}`);
+});
+
 test('a quarterback standing with the ball is not chased, and one running with it is', () => {
   const still = defender('MIKE', 0.8, 4.4);
   defenderIntent(still, look());
@@ -47,6 +55,19 @@ test('a quarterback standing with the ball is not chased, and one running with i
   const running = defender('MIKE', 0.8, 4.4);
   defenderIntent(running, look({ moved: { QB: { vx: -6 } } }));
   assert.equal(running.mind.runner, INDEX.QB);
+});
+
+test('a quarterback moving with the ball and no back left to give it to must be keeping it', () => {
+  const gone = { QB: { x: -3, y: -3.5, vx: -3 }, HB: { x: 2, y: 1 }, FB: { x: 3, y: 2 } };
+  const d = defender('MIKE', 0.8, 4.4);
+  defenderIntent(d, look({ moved: gone }));
+  assert.equal(d.mind.runner, INDEX.QB);
+  const coming = defender('MIKE', 0.8, 4.4);
+  defenderIntent(coming, look({ moved: { ...gone, HB: { x: -1, y: -6, vx: -5, vy: 5 } } }));
+  assert.equal(coming.mind.runner, -1, 'a back is running to him: he might still hand it off');
+  const leading = defender('MIKE', 0.8, 4.4);
+  defenderIntent(leading, look({ moved: { ...gone, HB: { x: -5, y: -3, vx: -6 } } }));
+  assert.equal(leading.mind.runner, INDEX.QB, 'a back running ahead of him is a lead blocker');
 });
 
 test('a chaser aims where the runner will be, allowing for how old his view is', () => {
@@ -61,6 +82,21 @@ test('a deep safety keeps a cushion until the runner is close', () => {
   const facing = (gap) => defenderIntent(defender('FS', 0, 10), look({ holder: 'HB', moved: { HB: { x: 0, y: 10 - gap, vx: 0, vy: 2 } } }));
   assert.ok(facing(5).y > -5.5, `5 yards off, should be slowing down to keep his cushion, wants ${facing(5).y}`);
   assert.ok(facing(4).y < -7.5, `4 yards off, should attack, wants ${facing(4).y}`);
+});
+
+test('a chaser allows for the time it takes to turn and get up to speed', () => {
+  const run = { HB: { x: -5, y: 4, vx: 0, vy: 8 } };
+  const standing = defender('WILL', 0, 9);
+  const moving = { ...defender('WILL', 0, 9), vx: -7, mind: createMind() };
+  const angle = (d) => { const v = defenderIntent(d, look({ holder: 'HB', moved: run })); return Math.atan2(v.y, -v.x); };
+  assert.ok(angle(standing) > angle(moving) + 0.2, `a standing start needs a deeper angle: ${angle(standing)} against ${angle(moving)}`);
+});
+
+test('a deep safety does not charge at a runner coming through the line at full speed', () => {
+  const breakaway = look({ holder: 'HB', moved: { HB: { x: -2.1, y: 0.1, vx: -4.5, vy: 7.5 } } });
+  const want = defenderIntent(defender('FS', 0.3, 9), breakaway);
+  assert.ok(want.y > -2, `he should hold his depth, or he can't turn around in time, wants ${want.y}`);
+  assert.ok(want.x < -5, `and get across in front of him, wants ${want.x}`);
 });
 
 test('a fake fools a defender for a while, unless he guesses right or sees the real runner up close', () => {

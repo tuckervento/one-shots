@@ -3,6 +3,7 @@
 // holds only what eyes could see a moment ago. There is no way to reach the drawn arrows
 // or the chosen carrier from here.
 import { HZ, INDEX, OFFENSE_IDS } from './contract.js';
+import { clamp, distance } from './geometry.js';
 import { arriveAt, runAt } from './motion.js';
 
 const { C, QB, FB, HB, TE, X, Z } = INDEX;
@@ -25,7 +26,10 @@ const SAFETY_SLIDE = 3;
 const DL_CHARGE_Y = -0.8;
 const LB_FILL_Y = 1;
 const SAFETY_FILL_Y = 6;
+const SAFETY_READ_SPEED = 3.5; // the last line doesn't commit until it's sure
 const DEEP = 6; // a safety lined up shallower than this plays like a linebacker
+const COVER_WITHIN = 3; // a corner with no receiver this close across the field isn't covering anyone
+const FORCE_Y = 3;
 
 // Fakes: a back running by the quarterback looks just like a handoff.
 const MESH = 1.6; // yards
@@ -36,19 +40,23 @@ const EXPOSED_Y = 0.5; // the real runner is past the line...
 const EXPOSED_NEAR = 3; // ...or right in front of you
 
 // A quarterback moving like this is running, not handing off.
-const QB_RUNS = { downhill: 3, sideways: 4, y: -0.5 };
+const QB_RUNS = { downhill: 3, sideways: 5, y: -0.5, alone: 2 };
+// ...and so is one on the move with nobody behind the line coming to take it.
+const STILL_BACK_Y = -1.2;
+const CLOSING = 1; // yd/s
 
 // Chasing.
 const MAX_LEAD = 2.5; // seconds ahead to aim
+const LEAD_STEP = 0.05;
+const TURN_FORCE = 1.3; // stopping and turning take less time than speeding up
+const TACKLE_REACH = 0.8; // he doesn't need to get all the way there
 const CONTAIN = 1; // yards outside the runner the force players aim
 const CONTAIN_UNTIL_Y = 2;
 const SCRAPE_Y = 0.5; // while the runner is deep, second-level players stay on their side of the line
 const SCRAPE_UNTIL_Y = -1.5;
 const CUSHION = 3.5;
 const CUSHION_UNTIL = 4.5;
-
-const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const BACKPEDAL = 0.2; // share of the runner's upfield speed a deep safety gives up
 
 /** What one defender carries in his head from tick to tick. */
 export function createMind() {
@@ -119,26 +127,41 @@ function believedRunner(defender, seen) {
   }
   if (holder === -1) return mind.runner; // in the air: carry on
   if (holder === C) return -1;
-  if (holder === QB) {
-    const qb = seen.offense[QB];
-    const running = qb.vy > QB_RUNS.downhill || Math.abs(qb.vx) > QB_RUNS.sideways || qb.y > QB_RUNS.y;
-    return running ? QB : -1;
-  }
+  if (holder === QB) return keepingIt(seen.offense) ? QB : -1;
   return holder;
+}
+
+/** Does the quarterback look like he's running with it, rather than handing it off? */
+function keepingIt(offense) {
+  const qb = offense[QB];
+  if (qb.vy > QB_RUNS.downhill || Math.abs(qb.vx) > QB_RUNS.sideways || qb.y > QB_RUNS.y) return true;
+  if (Math.hypot(qb.vx, qb.vy) < QB_RUNS.alone) return false;
+  return !COULD_TAKE_A_HANDOFF.some((i) => offense[i].y < STILL_BACK_Y && closingSpeed(offense[i], qb) > CLOSING);
+}
+
+/** How fast two players are getting nearer to each other. */
+function closingSpeed(a, b) {
+  const d = distance(a, b);
+  return d < 1e-6 ? 0 : ((b.x - a.x) * (a.vx - b.vx) + (b.y - a.y) * (a.vy - b.vy)) / d;
 }
 
 /** Nobody's clearly running yet: flow with the backs and pullers, and step up to meet a threat. */
 function read(defender, seen) {
   const { home, role } = defender;
   const flow = flowOf(seen.offense);
-  if (role === 'DL') return arriveAt(defender, home.x + 0.4 * flow, DL_CHARGE_Y);
-  if (role === 'CB') return arriveAt(defender, home.x, home.y);
   const threat = downhillThreat(seen.offense);
+  if (role === 'DL') return arriveAt(defender, home.x + 0.4 * flow, DL_CHARGE_Y);
+  if (role === 'CB') return arriveAt(defender, home.x, isUncovered(defender, seen.offense) && threat ? FORCE_Y : home.y);
   const deep = isDeep(defender);
-  if (deep) return arriveAt(defender, home.x + SAFETY_SLIDE * flow, threat ? Math.min(home.y, SAFETY_FILL_Y) : home.y);
+  if (deep) return arriveAt(defender, home.x + SAFETY_SLIDE * flow, threat ? Math.min(home.y, SAFETY_FILL_Y) : home.y, SAFETY_READ_SPEED);
   if (!threat) return arriveAt(defender, home.x + LB_SLIDE * flow, home.y);
   const crossing = threat.x + (threat.vx / threat.vy) * -Math.min(0, threat.y);
   return arriveAt(defender, clamp(crossing, home.x - LB_SLIDE, home.x + LB_SLIDE), LB_FILL_Y);
+}
+
+/** Is there nobody out wide for this corner to cover? */
+function isUncovered(corner, offense) {
+  return !offense.some((p) => Math.abs(p.x - corner.home.x) < COVER_WITHIN);
 }
 
 function isDeep(defender) {
@@ -179,24 +202,29 @@ function chase(defender, runner, age) {
   if (force && now.y < CONTAIN_UNTIL_Y && side === Math.sign(runner.vx) && gap > 1.5) x += side * CONTAIN;
 
   if (isDeep(defender) && gap > CUSHION_UNTIL && defender.y > now.y) {
-    return arriveAt(defender, x, Math.max(y, now.y + CUSHION, CUSHION));
+    // Close the cushion, but give some ground to a runner at speed. Charging at him means
+    // being run past with no time to turn around.
+    const want = arriveAt(defender, x, Math.max(now.y + CUSHION, SAFETY_FILL_Y));
+    want.y += BACKPEDAL * Math.max(0, runner.vy);
+    const scale = Math.min(1, defender.speed / (Math.hypot(want.x, want.y) || 1));
+    return { x: want.x * scale, y: want.y * scale };
   }
   if (defender.role !== 'DL' && now.y < SCRAPE_UNTIL_Y && gap > CUSHION) y = Math.max(y, SCRAPE_Y);
   return runAt(defender, x, y);
 }
 
-/** Seconds until `defender` at full speed could meet a runner going in a straight line. */
+/**
+ * Seconds until `defender` could meet a runner going in a straight line. He can't be
+ * everywhere at once: he's carried along by his own momentum and needs time to build speed.
+ */
 function interceptTime(defender, runner, vx, vy) {
-  const rx = runner.x - defender.x;
-  const ry = runner.y - defender.y;
-  const a = vx * vx + vy * vy - defender.speed * defender.speed;
-  const b = 2 * (rx * vx + ry * vy);
-  const c = rx * rx + ry * ry;
-  if (Math.abs(a) < 1e-6) return b < -1e-6 ? Math.min(MAX_LEAD, -c / b) : MAX_LEAD;
-  const root = b * b - 4 * a * c;
-  if (root < 0) return MAX_LEAD;
-  const t1 = (-b - Math.sqrt(root)) / (2 * a);
-  const t2 = (-b + Math.sqrt(root)) / (2 * a);
-  const soonest = Math.min(t1 > 0 ? t1 : Infinity, t2 > 0 ? t2 : Infinity);
-  return Math.min(MAX_LEAD, soonest);
+  for (let t = LEAD_STEP; t < MAX_LEAD; t += LEAD_STEP) {
+    const x = runner.x + vx * t - defender.x;
+    const y = runner.y + vy * t - defender.y;
+    const swerve = 0.5 * TURN_FORCE * defender.accel * t * t; // how far he can get from where momentum takes him
+    if (Math.hypot(x, y) <= defender.speed * t + TACKLE_REACH
+      && Math.hypot(x - defender.vx * t, y - defender.vy * t) <= swerve + TACKLE_REACH) return t;
+  }
+  return MAX_LEAD;
 }
+

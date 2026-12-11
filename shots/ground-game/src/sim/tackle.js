@@ -1,19 +1,18 @@
 // Tackling: who's close enough to try, whether it works, and where the runner ends up.
 import { HZ } from './contract.js';
+import { clamp } from './geometry.js';
 
 // These are touchy (pulling REACH in to 1.0 doubled dive yardage in the prototype). They're
 // held in place by the calibration tests and should never depend on a slider.
 const REACH = 1.25;
-const BLOCKED_REACH = 0.9;
+const BLOCKED_REACH = 1;
 const COOLDOWN = 0.5; // seconds between one defender's attempts
 const HELP_RANGE = 1.8;
-const CHANCE = { base: 0.8, perHelper: 0.12, behind: -0.1, min: 0.2, max: 0.97, blocked: 0.25 };
+const CHANCE = { base: 0.8, perHelper: 0.12, behind: -0.1, min: 0.2, max: 0.97, blocked: 0.35 };
 const BEHIND = -0.5; // cosine
 const FALL = { base: 0.45, perSpeed: 0.16, perHelper: -0.18, max: 2.2 };
 const MISSED = { downFor: 0.8, slows: 0.55 };
 const ARM_TACKLE_SLOWS = 0.75; // a blocked man gets a hand on him but stays in his block
-
-const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 export function tackleChance({ tacklerPower, carrierPower, helpers, behind, blocked }) {
   const strength = (tacklerPower - carrierPower) / (tacklerPower + carrierPower);

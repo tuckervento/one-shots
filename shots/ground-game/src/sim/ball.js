@@ -1,5 +1,6 @@
 // The ball: snap, then handoff, pitch or keep. Also notices when a back sells a fake.
 import { HZ, INDEX } from './contract.js';
+import { distance } from './geometry.js';
 import { seconds } from './world.js';
 
 const CARRIED = 1.1; // height, yards
@@ -14,8 +15,7 @@ const HANDOFF_WITHIN = 1.3;
 const GIVE_UP_AND_PITCH = 1.6; // the handoff isn't happening
 const GIVE_UP_AND_KEEP = 2.6;
 const FAKE_WITHIN = 1.6;
-
-const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const FAKE_BEHIND = -0.5; // a fake only happens in the backfield
 
 /** Advances the ball by one tick. */
 export function updateBall(w) {
@@ -63,6 +63,7 @@ function throwTo(w, to, time, arc) {
 }
 
 function noticeFakes(w, qb) {
+  if (qb.y > FAKE_BEHIND) return;
   for (const i of w.fakers) {
     const back = w.players[i];
     if (i === w.runner || w.faked.has(i) || distance(back, qb) > FAKE_WITHIN) continue;

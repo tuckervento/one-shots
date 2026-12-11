@@ -18,3 +18,32 @@ test('a play runs from snap to whistle: blocks, a handoff, a result', () => {
   assert.equal(types.at(-1), 'end');
   assert.equal(rec.holder.at(-1), INDEX.HB);
 });
+
+test('a fake only happens in the backfield', () => {
+  const keeper = PRESETS.find((p) => p.key === 'keeper').play;
+  let fakes = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const rec = run(keeper, seed);
+    for (const e of rec.events.filter((x) => x.type === 'fake')) {
+      fakes++;
+      const y = rec.pos[(e.tick * PLAYER_COUNT + INDEX.QB) * 2 + 1];
+      assert.ok(y < 0, `seed ${seed}: the quarterback "faked" to ${e.other} at y=${y.toFixed(1)}`);
+    }
+  }
+  assert.ok(fakes >= 40, `the keeper should fake every time, saw ${fakes} in 40 plays`);
+});
+
+test('on Power the pulling guard usually gets to the hole before the runner', () => {
+  let led = 0;
+  let reached = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const rec = run(power, seed);
+    const at = (tick, id) => ({ x: rec.pos[(tick * PLAYER_COUNT + INDEX[id]) * 2], y: rec.pos[(tick * PLAYER_COUNT + INDEX[id]) * 2 + 1] });
+    const crossing = Array.from({ length: rec.ticks }, (_, t) => t).find((t) => at(t, 'HB').y >= -0.5);
+    if (crossing === undefined) continue; // stopped in the backfield
+    reached++;
+    if (at(crossing, 'LG').y > -1) led++;
+  }
+  assert.ok(reached >= 30, `the runner only reached the line ${reached} times in 40`);
+  assert.ok(led / reached > 0.6, `the guard led ${led} of ${reached}`);
+});

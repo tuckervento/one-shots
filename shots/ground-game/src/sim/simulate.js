@@ -60,7 +60,8 @@ function step(w) {
   for (const p of w.players) if (p.down && w.tick >= p.upAt) p.down = false;
 
   followArrows(w);
-  if (w.tick % ASSIGN_EVERY === 1) assignBlocks(w, runningLane(w));
+  const lane = runningLane(w);
+  if (w.tick % ASSIGN_EVERY === 1) assignBlocks(w, lane);
 
   const wants = w.players.map((p) => {
     if (p.down) return STILL;
@@ -72,7 +73,7 @@ function step(w) {
     p.x += p.vx * DT;
     p.y += p.vy * DT;
   }
-  driveBlocks(w, wants);
+  driveBlocks(w, wants, lane);
   engage(w);
   shedBlocks(w);
   separate(w.players);
