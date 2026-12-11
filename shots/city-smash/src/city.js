@@ -6,20 +6,21 @@
 // The launcher sits at the origin facing +x. The city is a grid of lots in
 // front of it (x from CITY_START_X), centered on z = 0, separated by streets.
 
-// About seed 42's size, the city all performance work was measured on: bigger ones run much slower (3.5).
-export const MAX_BLOCKS = 13500;
+// Room for a full city: every lot built on.
+export const MAX_BLOCKS = 25000;
 export const LAUNCHER_CLEARANCE = 20;
 export const LAUNCHER_POSITION = Object.freeze({ x: 0, y: 2, z: 0 });
 
 const CITY_START_X = 30; // > LAUNCHER_CLEARANCE, leaving open ground around the launcher
-const LOT_SIZE = 14; // largest footprint edge
-const STREET = 4; // street width between lots
+const LOT_SIZE = 13; // largest footprint edge
+const STREET = 3; // street width between lots
 const PITCH = LOT_SIZE + STREET;
 const COLUMNS = 4; // lots along x (front to back)
 const ROWS = 5; // lots along z
-const SKIP_CHANCE = 0.1;
+const SPLIT_CHANCE = 0.3; // a lot holding two narrow buildings instead of one
+const ALLEY = 2; // gap between the two (buildings must never touch, see structure.js)
 const SLAB_EVERY = 3;
-const MIN_FOOTPRINT = 5;
+const MIN_FOOTPRINT = 9;
 const MIN_HEIGHT = 6;
 const MAX_HEIGHT = 40;
 
@@ -58,23 +59,54 @@ export function generateCity(seed, { maxBlocks = MAX_BLOCKS, maxBuildingBlocks =
     [lots[i], lots[j]] = [lots[j], lots[i]];
   }
 
-  const blocks = [];
-  const buildings = [];
-  const zStart = -(ROWS * PITCH - STREET) / 2;
+  const plots = []; // { x0, z0, width, depth, height, palette } in lot order
+  const zStart = -Math.floor((ROWS * PITCH - STREET) / 2); // whole cells only
 
   for (const { col, row } of lots) {
     // Draw every random number up front so the stream doesn't depend on the budget path.
-    const skip = rand() < SKIP_CHANCE;
-    let width = randInt(MIN_FOOTPRINT, LOT_SIZE);
-    let depth = randInt(MIN_FOOTPRINT, LOT_SIZE);
+    const split = rand() < SPLIT_CHANCE;
+    const splitAlongX = rand() < 0.5;
+    const width = randInt(MIN_FOOTPRINT, LOT_SIZE);
+    const depth = randInt(MIN_FOOTPRINT, LOT_SIZE);
     // Taller buildings tend toward the back: the height ceiling grows with column.
     const ceiling = Math.min(MAX_HEIGHT, 14 + Math.round(((MAX_HEIGHT - 14) * col) / (COLUMNS - 1)));
-    let height = randInt(MIN_HEIGHT, ceiling);
+    const looks = [0, 1].map(() => ({ height: randInt(MIN_HEIGHT, ceiling), palette: PALETTES[randInt(0, PALETTES.length - 1)] }));
     const offX = rand();
     const offZ = rand();
-    const palette = PALETTES[randInt(0, PALETTES.length - 1)];
-    if (skip) continue;
 
+    const lotX = CITY_START_X + col * PITCH;
+    const lotZ = zStart + row * PITCH;
+    if (split) {
+      // Two buildings side by side fill the whole lot, with an alley between them.
+      const near = Math.floor((LOT_SIZE - ALLEY) / 2);
+      const far = LOT_SIZE - ALLEY - near;
+      const second = near + ALLEY; // where the far one starts
+      if (splitAlongX) {
+        plots.push({ x0: lotX, z0: lotZ, width: near, depth: LOT_SIZE, ...looks[0] });
+        plots.push({ x0: lotX + second, z0: lotZ, width: far, depth: LOT_SIZE, ...looks[1] });
+      } else {
+        plots.push({ x0: lotX, z0: lotZ, width: LOT_SIZE, depth: near, ...looks[0] });
+        plots.push({ x0: lotX, z0: lotZ + second, width: LOT_SIZE, depth: far, ...looks[1] });
+      }
+    } else {
+      const x0 = lotX + Math.floor(offX * (LOT_SIZE - width + 1));
+      const z0 = lotZ + Math.floor(offZ * (LOT_SIZE - depth + 1));
+      plots.push({ x0, z0, width, depth, ...looks[0] });
+    }
+  }
+
+  // A city over budget gets lower all over, rather than losing the buildings that come last.
+  let scale = 1;
+  const heightOf = (plot) => Math.max(MIN_HEIGHT, Math.round(plot.height * scale));
+  const total = () => plots.reduce((sum, plot) => sum + Math.min(maxBuildingBlocks, countBlocks(plot.width, plot.depth, heightOf(plot))), 0);
+  while (total() > maxBlocks && scale > 0.1) scale -= 0.02;
+
+  const blocks = [];
+  const buildings = [];
+  for (const plot of plots) build({ ...plot, height: heightOf(plot) });
+
+  // Adds one building, unless it can't fit the block budgets.
+  function build({ x0, z0, width, depth, height, palette }) {
     // Respect maxBuildingBlocks: shrink height first, then footprint.
     while (countBlocks(width, depth, height) > maxBuildingBlocks) {
       if (height > 4) height--;
@@ -84,13 +116,9 @@ export function generateCity(seed, { maxBlocks = MAX_BLOCKS, maxBuildingBlocks =
       } else break;
     }
     const blockCount = countBlocks(width, depth, height);
-    if (blockCount > maxBuildingBlocks) continue; // cannot fit even the smallest building
-    if (blocks.length + blockCount > maxBlocks) continue; // would exceed the city budget
+    if (blockCount > maxBuildingBlocks) return; // cannot fit even the smallest building
+    if (blocks.length + blockCount > maxBlocks) return; // would exceed the city budget
 
-    const lotX = CITY_START_X + col * PITCH;
-    const lotZ = zStart + row * PITCH;
-    const x0 = lotX + Math.floor(offX * (LOT_SIZE - width + 1));
-    const z0 = lotZ + Math.floor(offZ * (LOT_SIZE - depth + 1));
     const id = buildings.length;
     const start = blocks.length;
     emitBuilding(blocks, { id, x0, z0, width, depth, height, palette, seed });

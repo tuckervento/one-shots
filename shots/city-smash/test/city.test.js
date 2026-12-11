@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { generateCity, LAUNCHER_CLEARANCE } from '../src/city.js';
+import { generateCity, LAUNCHER_CLEARANCE, MAX_BLOCKS } from '../src/city.js';
 import { makeTestScene } from '../src/testScene.js';
 
 const key = (x, y, z) => `${x},${y},${z}`;
@@ -35,7 +35,7 @@ test('block count is within maxBlocks and each building within maxBuildingBlocks
   };
   for (const [seed, options] of [[1, undefined], [2, { maxBlocks: 5000 }], [3, { maxBuildingBlocks: 400 }], [4, { maxBlocks: 3000, maxBuildingBlocks: 800 }]]) {
     const city = generateCity(seed, options);
-    const { maxBlocks = 13500, maxBuildingBlocks = 3000 } = options ?? {};
+    const { maxBlocks = MAX_BLOCKS, maxBuildingBlocks = 3000 } = options ?? {};
     assert.ok(city.blocks.length <= maxBlocks, `seed ${seed}: ${city.blocks.length} blocks > ${maxBlocks}`);
     const counts = countPer(city);
     for (const building of city.buildings) {
@@ -133,4 +133,14 @@ test('bad seeds and options throw with a clear message', () => {
   }
   assert.throws(() => generateCity(1, { maxBlocks: 0 }), /maxBlocks must be a positive integer/);
   assert.throws(() => generateCity(1, { maxBuildingBlocks: 2.5 }), /maxBuildingBlocks must be a positive integer/);
+});
+
+test('cities are dense: buildings cover at least 45% of the ground they stand on', () => {
+  for (let seed = 1; seed <= 20; seed++) {
+    const { blocks } = generateCity(seed);
+    const ground = blocks.filter((b) => b.y === 0);
+    const span = (axis) => Math.max(...ground.map((b) => b[axis])) - Math.min(...ground.map((b) => b[axis])) + 1;
+    const coverage = ground.length / (span('x') * span('z')); // the ground floor is a full slab
+    assert.ok(coverage >= 0.45, `seed ${seed}: only ${(coverage * 100).toFixed(0)}% covered`);
+  }
 });
