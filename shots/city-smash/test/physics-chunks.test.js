@@ -2,6 +2,9 @@ import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { createPhysics, FIXED_DT, GRAVITY, SINGLES_BUDGET, SOLVER_ITERATIONS } from '../src/physics.js';
+import { createStructure } from '../src/structure.js';
+import { bringDown } from '../src/collapse.js';
+import { mulberry32 } from '../src/city.js';
 
 before(async () => {
   await RAPIER.init();
@@ -265,5 +268,25 @@ test('quietSteps counts steps with no release and nothing fast, and resets on ei
   assert.equal(physics.quietSteps(), 0, 'firing resets it');
   for (let i = 0; i < 5; i++) physics.step();
   assert.equal(physics.quietSteps(), 0, 'a ball at 20 u/s keeps it at 0');
+  physics.dispose();
+});
+
+test('rubble does not go on shattering under its own weight once a collapse has settled', () => {
+  // Most of a 40-tall building (the city's tallest) comes down: the heaviest pile a collapse makes.
+  const blocks = hollowShell(13, 13, 40, 3);
+  const physics = createPhysics(RAPIER, blocks);
+  const structure = createStructure(blocks);
+  const rand = mulberry32(1);
+  const base = blocks.filter((b) => b.x <= 10 && b.y <= 3).map((b) => b.id);
+  physics.release(base, { velocity: { x: -12, y: 2, z: 0 } });
+  bringDown(structure.release(base), { physics, blocks, rand });
+  const run = (seconds) => {
+    for (let i = 0; i < seconds * 60; i++) bringDown(structure.release(physics.step()), { physics, blocks, rand });
+  };
+  run(10);
+  const landed = physics.bodyCounts().shatteredSingles;
+  assert.ok(landed > 0, 'precondition: some of it broke on landing');
+  run(5);
+  assert.equal(physics.bodyCounts().shatteredSingles, landed);
   physics.dispose();
 });

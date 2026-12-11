@@ -1,55 +1,78 @@
-// Pure helpers for structural collapse (no three.js, no DOM).
+// How collapsing sections come down (no three.js, no DOM). structure.js decides WHAT falls;
+// this decides how it moves.
 //
-// Released chunks are stacked boxes: dropped in place they can simply keep
-// standing on each other. collapseImpulse gives each chunk of a failing
-// section a small push away from its building's vertical axis plus a small
-// random tumble, so the section destabilizes and actually comes down.
+// Released chunks are stacked boxes: let go in place, they can simply keep standing on each
+// other. Two cases:
+//   - dropped blocks hang over a hole, so gravity is enough. They only get a slight tumble.
+//   - a toppled section still rests on its failed floor, so it has to be tipped. The whole
+//     section turns about that floor as ONE piece, away from whatever still held it up.
 
-// Outward push (u/s) away from the building's vertical axis.
-export const COLLAPSE_OUTWARD_SPEED = 1.5;
-// Max tumble (rad/s) per axis.
-export const COLLAPSE_TUMBLE = 0.6;
+// Max random tumble (rad/s) per axis for a dropped chunk.
+export const DROP_TUMBLE = 0.3;
+// How fast a toppling section turns (rad/s). 20 blocks up, 0.25 is 5 u/s.
+export const TOPPLE_SPEED = 0.25;
+// Closer to straight above its support than this (u), a section has no side to fall to: pick one at random.
+const BALANCED = 0.25;
 
-function assertXZ(point, name) {
-  if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.z)) {
-    throw new Error(`${name} must have finite x and z, got ${JSON.stringify(point)}`);
-  }
+function assertRand(fn, rand) {
+  if (typeof rand !== 'function') throw new Error(`${fn} expects rand to be a function returning [0, 1)`);
 }
 
 /**
- * @param {{x:number,y?:number,z:number}} chunkCenter world center of the chunk
- * @param {{x:number,z:number}} buildingCenter the building's vertical axis
+ * Motion of a dropped chunk: no push, a slight tumble.
  * @param {() => number} rand uniform [0, 1) source (seeded in the app)
- * @returns {{ velocity: {x:number,y:number,z:number}, angularVelocity: {x:number,y:number,z:number} }}
- *   A chunk exactly on the axis (e.g. the middle of a slab) gets no horizontal
- *   push: there is no outward direction for it.
+ * @returns {() => { velocity: {x,y,z}, angularVelocity: {x,y,z} }} for physics.releaseAsChunks
  */
-export function collapseImpulse(chunkCenter, buildingCenter, rand, { outward = COLLAPSE_OUTWARD_SPEED, tumble = COLLAPSE_TUMBLE } = {}) {
-  assertXZ(chunkCenter, 'collapseImpulse chunkCenter');
-  assertXZ(buildingCenter, 'collapseImpulse buildingCenter');
-  if (typeof rand !== 'function') throw new Error('collapseImpulse expects rand to be a function returning [0, 1)');
-  if (!(Number.isFinite(outward) && outward >= 0)) throw new Error(`collapseImpulse outward must be a number >= 0, got ${outward}`);
-  if (!(Number.isFinite(tumble) && tumble >= 0)) throw new Error(`collapseImpulse tumble must be a number >= 0, got ${tumble}`);
+export function dropMotion(rand) {
+  assertRand('dropMotion', rand);
+  const spin = () => (rand() * 2 - 1) * DROP_TUMBLE;
+  return () => ({ velocity: { x: 0, y: 0, z: 0 }, angularVelocity: { x: spin(), y: spin(), z: spin() } });
+}
 
-  const dx = chunkCenter.x - buildingCenter.x;
-  const dz = chunkCenter.z - buildingCenter.z;
-  const distance = Math.hypot(dx, dz);
-  const push = distance > 1e-9 ? outward / distance : 0;
-  const spin = () => (rand() * 2 - 1) * tumble;
-  return {
-    velocity: { x: dx * push, y: 0, z: dz * push },
-    angularVelocity: { x: spin(), y: spin(), z: spin() },
+/**
+ * Motion of a toppling section's chunks: one rigid rotation about the failed floor.
+ * @param {{ ids: number[], y: number, support: {x:number,z:number} }} topple from structure.release
+ * @returns {(chunkCenter: {x,y,z}) => { velocity: {x,y,z}, angularVelocity: {x,y,z} }}
+ */
+export function toppleMotion({ ids, y, support }, blocks, rand) {
+  assertRand('toppleMotion', rand);
+  if (ids.length === 0) throw new Error('toppleMotion: the section has no blocks');
+  let awayX = 0;
+  let awayZ = 0;
+  for (const id of ids) {
+    awayX += blocks[id].x + 0.5 - support.x;
+    awayZ += blocks[id].z + 0.5 - support.z;
+  }
+  let length = Math.hypot(awayX, awayZ);
+  if (length / ids.length < BALANCED) {
+    const angle = rand() * 2 * Math.PI;
+    awayX = Math.cos(angle);
+    awayZ = Math.sin(angle);
+    length = 1;
+  }
+  // Turning about (up x away) carries whatever is above the pivot toward `away`.
+  const wx = (awayZ / length) * TOPPLE_SPEED;
+  const wz = (-awayX / length) * TOPPLE_SPEED;
+  return (center) => {
+    const rx = center.x - support.x;
+    const ry = center.y - y;
+    const rz = center.z - support.z;
+    return {
+      velocity: { x: -wz * ry, y: wz * rx - wx * rz, z: wx * ry }, // w x r
+      angularVelocity: { x: wx, y: 0, z: wz },
+    };
   };
 }
 
 /**
- * Ids of a building's ground-layer (y = 0) blocks. Throws if the building has
- * none, which means the id is wrong.
+ * Lets go of everything structure.release said must fall.
+ * @param {{ dropped: number[], toppled: Array<object> }} collapse
+ * @returns {number[]} every id let go
  */
-export function groundLayerIds(blocks, buildingId) {
-  const ids = blocks.filter((b) => b.buildingId === buildingId && b.y === 0).map((b) => b.id);
-  if (ids.length === 0) throw new Error(`groundLayerIds: building ${buildingId} has no ground-layer blocks`);
-  return ids;
+export function bringDown({ dropped, toppled }, { physics, blocks, rand }) {
+  if (dropped.length > 0) physics.releaseAsChunks(dropped, { impulseFor: dropMotion(rand) });
+  for (const topple of toppled) physics.releaseAsChunks(topple.ids, { impulseFor: toppleMotion(topple, blocks, rand) });
+  return [...dropped, ...toppled.flatMap((topple) => topple.ids)];
 }
 
 /**
@@ -64,25 +87,4 @@ export function largestBuildingId(blocks) {
     if (best === null || count > best.count || (count === best.count && id < best.id)) best = { id, count };
   }
   return best.id;
-}
-
-/**
- * Horizontal center of every building's footprint, from its blocks' cells.
- * @returns {Map<number, {x:number, z:number}>} buildingId -> center
- */
-export function buildingCenters(blocks) {
-  const bounds = new Map();
-  for (const b of blocks) {
-    const box = bounds.get(b.buildingId);
-    if (!box) bounds.set(b.buildingId, { minX: b.x, maxX: b.x + 1, minZ: b.z, maxZ: b.z + 1 });
-    else {
-      box.minX = Math.min(box.minX, b.x);
-      box.maxX = Math.max(box.maxX, b.x + 1);
-      box.minZ = Math.min(box.minZ, b.z);
-      box.maxZ = Math.max(box.maxZ, b.z + 1);
-    }
-  }
-  const centers = new Map();
-  for (const [id, box] of bounds) centers.set(id, { x: (box.minX + box.maxX) / 2, z: (box.minZ + box.maxZ) / 2 });
-  return centers;
 }

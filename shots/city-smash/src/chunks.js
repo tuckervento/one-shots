@@ -5,7 +5,7 @@
 // exactly ONE box collider, so every chunk must be a completely filled
 // axis-aligned box of cells that never mixes buildings.
 
-export const MAX_CHUNK = 3;
+export const MAX_CHUNK = 5;
 
 // A cell is a world position; two blocks may never share one, even across buildings.
 const cellKey = (x, y, z) => `${x}|${y}|${z}`;
