@@ -1,22 +1,25 @@
 // Launcher controls (PLAN 3.3): cursor aim, power, ball size, dotted arc preview, fire.
 //
-// Aim: the ray through the cursor picks an AIM POINT (the block or ground under it,
-// or a far point on the sky). The ball launches from the barrel tip toward that
-// point at the chosen power; gravity bends it below the point, which the arc shows.
+// Aim: where the cursor is in the window sets the cannon's angle (aim.js), so its whole range is
+// always in reach. The cursor is tracked over the panels too; only a click on the canvas fires.
+// The dotted arc shows the path up to the first thing the ball will touch, marked by a ghost ball.
 //
 // API:
 //   createLauncher({ view, physics, launcher, doc = document, now = performance.now }) -> {
-//     update()        once per frame: pick the cursor's aim point (if it moved) and rebuild the arc
+//     update()        once per frame: rebuild the arc (if anything changed) and find what it hits
 //     afterStep()     after each physics step: landing tracker for the last fired ball
 //     fire() -> bool  false while cooling down
 //     aimAt({x,y,z}), setPower(u/s), setRadius(r), setWeight(density)
-//     state() -> { power, radius, weight, aim, origin, velocity, arcEnd, dots, pickMs }
+//     state() -> { power, radius, weight, aim: {yaw, pitch}, origin, velocity, arcEnd, impact, dots }
+//                     arcEnd: where the arc meets the ground if nothing is in the way;
+//                     impact: where the ball first touches something (null if nothing)
 //     lastShot() -> { arcEnd, landing, weight, mass, position } | null   landing: where the last
 //                     ball's center first came down to y = radius (null until it does);
 //                     mass and position are live
 //     dispose()
 //   }
 import * as THREE from 'three';
+import { aimDirection, aimFromCursor, aimToward } from './aim.js';
 import { BALL_DENSITY } from './physics.js';
 import { BALL_COLOR, BARREL_LENGTH } from './render.js';
 import { launchOrigin, sampleTrajectory } from './trajectory.js';
@@ -42,6 +45,7 @@ const DOT_RADIUS = 0.12;
 const DOT_COLOR = 0xffffff;
 // The loaded ball sits near the camera; see-through so a big one doesn't hide the arc's start.
 const LOADED_OPACITY = 0.5;
+const GHOST_OPACITY = 0.45;
 // A ball counts as landed once its center is this close to ground contact.
 const LANDING_EPSILON = 0.05;
 
@@ -74,12 +78,12 @@ export function createLauncher({ view, physics, launcher, doc = document, now = 
   let power = POWER_DEFAULT;
   let radius = RADIUS_DEFAULT;
   let weight = WEIGHT_DEFAULT;
-  let aim = { ...launcher.target };
-  let pointer = null; // last cursor position not yet picked: { x, y } in client px
+  let aim = aimToward(pivot, launcher.target); // { yaw, pitch }
+  let dragging = false; // a slider is being dragged: the cursor isn't aiming
   let dirty = true; // shot needs recomputing
   let lastFire = -Infinity;
-  let pickMs = 0;
-  let shot = null; // { direction, origin, velocity, points }
+  let shot = null; // { origin, velocity, points }
+  let impact = null; // where the arc first touches something, or null
   let tracked = null; // { body, radius, previous, arcEnd, landing }
 
   // --- visuals ----------------------------------------------------------------
@@ -98,28 +102,30 @@ export function createLauncher({ view, physics, launcher, doc = document, now = 
   );
   view.scene.add(loaded);
 
+  // Marks where the ball will first touch something.
+  const ghost = new THREE.Mesh(
+    new THREE.SphereGeometry(1, 24, 16),
+    new THREE.MeshBasicMaterial({ color: BALL_COLOR, transparent: true, opacity: GHOST_OPACITY, depthWrite: false }),
+  );
+  ghost.visible = false;
+  view.scene.add(ghost);
+
   const dotMatrix = new THREE.Matrix4();
 
   // --- shot geometry -----------------------------------------------------------
   function recompute() {
-    const dx = aim.x - pivot.x;
-    const dy = aim.y - pivot.y;
-    const dz = aim.z - pivot.z;
-    const length = Math.hypot(dx, dy, dz);
-    // Aiming at the pivot itself has no direction: keep the previous one.
-    if (!(length > 1e-6) && !shot) throw new Error('launcher: the first aim point coincides with the barrel pivot, so there is no direction');
-    const direction = length > 1e-6 ? { x: dx / length, y: dy / length, z: dz / length } : shot.direction;
+    const direction = aimDirection(aim);
     const tip = { x: pivot.x + direction.x * BARREL_LENGTH, y: pivot.y + direction.y * BARREL_LENGTH, z: pivot.z + direction.z * BARREL_LENGTH };
     const origin = launchOrigin(tip, radius);
     const velocity = { x: direction.x * power, y: direction.y * power, z: direction.z * power };
     const points = sampleTrajectory({ position: origin, velocity, radius, maxPoints: MAX_DOTS });
-    shot = { direction, origin, velocity, points };
+    shot = { origin, velocity, points };
 
     view.aimBarrel(direction);
+    view.followAim(aim);
     loaded.position.set(origin.x, origin.y, origin.z);
     loaded.scale.setScalar(radius);
     // Skip the first point: it is the loaded ball's center.
-    dots.count = points.length - 1;
     for (let i = 1; i < points.length; i++) {
       dots.setMatrixAt(i - 1, dotMatrix.makeTranslation(points[i].x, points[i].y, points[i].z));
     }
@@ -127,16 +133,21 @@ export function createLauncher({ view, physics, launcher, doc = document, now = 
     dirty = false;
   }
 
-  function update() {
-    if (pointer) {
-      const t0 = performance.now();
-      const hit = view.pick(pointer.x, pointer.y);
-      pickMs = performance.now() - t0;
-      aim = { x: hit.x, y: hit.y, z: hit.z };
-      pointer = null;
-      dirty = true;
+  // Cuts the arc off at the first thing in its way. Runs every frame: debris moves.
+  function findImpact() {
+    const hit = physics.firstHit(shot.points, radius);
+    impact = hit && hit.position;
+    dots.count = hit ? hit.index - 1 : shot.points.length - 1;
+    ghost.visible = impact !== null;
+    if (impact) {
+      ghost.position.set(impact.x, impact.y, impact.z);
+      ghost.scale.setScalar(radius);
     }
+  }
+
+  function update() {
     if (dirty) recompute();
+    findImpact();
   }
 
   // --- controls ----------------------------------------------------------------
@@ -166,8 +177,7 @@ export function createLauncher({ view, physics, launcher, doc = document, now = 
 
   function aimAt(point) {
     assertVec3(point, 'aimAt point');
-    aim = { x: point.x, y: point.y, z: point.z };
-    pointer = null;
+    aim = aimToward(pivot, point);
     dirty = true;
   }
 
@@ -220,7 +230,13 @@ export function createLauncher({ view, physics, launcher, doc = document, now = 
   setWeight(weight);
 
   const canvas = view.canvas;
-  const onPointerMove = (event) => { pointer = { x: event.clientX, y: event.clientY }; };
+  const onPointerMove = (event) => {
+    if (dragging) return;
+    aim = aimFromCursor(event.clientX, event.clientY, window.innerWidth, window.innerHeight);
+    dirty = true;
+  };
+  const onPointerDown = (event) => { dragging = event.target instanceof HTMLInputElement; };
+  const onPointerUp = () => { dragging = false; };
   const onClick = (event) => { if (event.button === 0) fire(); };
   const onWheel = (event) => {
     event.preventDefault(); // the wheel sets power; it never scrolls or zooms the page
@@ -235,7 +251,11 @@ export function createLauncher({ view, physics, launcher, doc = document, now = 
   const onPowerInput = () => setPower(Number(controls.power.value));
   const onRadiusInput = () => setRadius(Number(controls.radius.value));
   const onWeightInput = () => setWeight(Number(controls.weight.value));
-  canvas.addEventListener('pointermove', onPointerMove);
+  // On window, not the canvas: the panels on top of it must not block aiming.
+  window.addEventListener('pointermove', onPointerMove);
+  window.addEventListener('pointerdown', onPointerDown);
+  window.addEventListener('pointerup', onPointerUp);
+  window.addEventListener('pointercancel', onPointerUp);
   canvas.addEventListener('click', onClick);
   canvas.addEventListener('wheel', onWheel, { passive: false });
   window.addEventListener('keydown', onKey);
@@ -261,8 +281,8 @@ export function createLauncher({ view, physics, launcher, doc = document, now = 
       origin: { ...shot.origin },
       velocity: { ...shot.velocity },
       arcEnd: (({ x, y, z }) => ({ x, y, z }))(shot.points[shot.points.length - 1]),
+      impact: impact && { ...impact },
       dots: dots.count,
-      pickMs,
     }),
     lastShot: () => {
       if (!tracked) return null;
@@ -280,14 +300,17 @@ export function createLauncher({ view, physics, launcher, doc = document, now = 
       };
     },
     dispose() {
-      canvas.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
       canvas.removeEventListener('click', onClick);
       canvas.removeEventListener('wheel', onWheel);
       window.removeEventListener('keydown', onKey);
       controls.power.removeEventListener('input', onPowerInput);
       controls.radius.removeEventListener('input', onRadiusInput);
       controls.weight.removeEventListener('input', onWeightInput);
-      for (const mesh of [dots, loaded]) {
+      for (const mesh of [dots, loaded, ghost]) {
         view.scene.remove(mesh);
         mesh.geometry.dispose();
         mesh.material.dispose();

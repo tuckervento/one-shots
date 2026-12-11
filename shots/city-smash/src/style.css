@@ -100,8 +100,9 @@ body {
   pointer-events: none;
 }
 
-/* HUD (src/hud.js): top center */
+/* HUD (src/hud.js): top center. Display only, so clicks go through it to the city. */
 .hud {
+  pointer-events: none;
   position: fixed;
   top: 12px;
   left: 50%;
@@ -126,7 +127,7 @@ body {
   align-items: center;
   gap: 12px;
   white-space: nowrap;
-  padding: 6px 8px 6px 14px;
+  padding: 6px 14px;
   border-radius: 6px;
   background: rgb(0 0 0 / 0.55);
 }
@@ -142,6 +143,8 @@ body {
 }
 
 .new-city {
+  width: 100%;
+  margin-top: 8px;
   padding: 5px 10px;
   border: 0;
   border-radius: 5px;

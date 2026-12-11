@@ -19,6 +19,13 @@ const CAMERA_FOV = 60;
 // pitched down enough that the launcher's barrel shows at the bottom of the frame.
 const LOOK_AHEAD = 0.6;
 const LOOK_HEIGHT = 0.3;
+// The camera turns with the cannon by these fractions of its angle: enough to keep a wide shot or
+// a high lob in view, and little enough that the arc stays roughly under the cursor.
+const FOLLOW_YAW = 0.25;
+const FOLLOW_PITCH = 0.4;
+// It only tilts up for aims above this, so ordinary low shots keep the cannon in the frame.
+const FOLLOW_PITCH_FROM = 15 * (Math.PI / 180);
+const FOLLOW_SECONDS = 0.15; // time constant of the camera catching up
 // Direction from the scene toward the sun. Shadows make hollow interiors dark,
 // so a hole reads as a dark gap instead of the same-colored back wall.
 const SUN_DIRECTION = new THREE.Vector3(-30, 80, 45).normalize();
@@ -90,6 +97,31 @@ export function createView(container, { blocks, launcher }) {
     target.y * LOOK_HEIGHT,
     muzzle.z + (target.z - muzzle.z) * LOOK_AHEAD,
   );
+
+  // The camera at rest (aim straight ahead and low), and where it has turned to since.
+  const restOffset = camera.position.clone().sub(muzzle);
+  const restQuaternion = camera.quaternion.clone();
+  const turned = { yaw: 0, pitch: 0 };
+  const turnTo = { yaw: 0, pitch: 0 };
+  const turnYaw = new THREE.Quaternion();
+  const turnPitch = new THREE.Quaternion();
+  const RIGHT = new THREE.Vector3(1, 0, 0);
+
+  /** Turns the camera partway with the cannon's aim ({yaw, pitch}, see aim.js), smoothly. */
+  function followAim({ yaw, pitch }) {
+    turnTo.yaw = yaw * FOLLOW_YAW;
+    turnTo.pitch = Math.max(0, pitch - FOLLOW_PITCH_FROM) * FOLLOW_PITCH;
+  }
+
+  function turnCamera(dt) {
+    const step = 1 - Math.exp(-dt / FOLLOW_SECONDS);
+    turned.yaw += (turnTo.yaw - turned.yaw) * step;
+    turned.pitch += (turnTo.pitch - turned.pitch) * step;
+    turnYaw.setFromAxisAngle(UP, -turned.yaw); // yaw turns toward +z, three's +y rotation away from it
+    turnPitch.setFromAxisAngle(RIGHT, turned.pitch); // about the camera's own right
+    camera.position.copy(restOffset).applyQuaternion(turnYaw).add(muzzle); // around the cannon
+    camera.quaternion.copy(turnYaw).multiply(restQuaternion).multiply(turnPitch);
+  }
 
   // --- physics sync ---------------------------------------------------------
   // Last pose written per block (x, y, z, qx, qy, qz, qw), so a block that is
@@ -169,27 +201,6 @@ export function createView(container, { blocks, launcher }) {
     }
   }
 
-  // --- picking ----------------------------------------------------------------
-  const raycaster = new THREE.Raycaster();
-  const pointer = new THREE.Vector2();
-  const FAR_PICK = 300;
-
-  /**
-   * World point under a client-space cursor position: the nearest hit on a
-   * block or the ground, else a point FAR_PICK units along the ray.
-   * @returns {{ x:number, y:number, z:number, hit: boolean }}
-   */
-  function pick(clientX, clientY) {
-    const rect = renderer.domElement.getBoundingClientRect();
-    pointer.set(((clientX - rect.left) / rect.width) * 2 - 1, -(((clientY - rect.top) / rect.height) * 2 - 1));
-    raycaster.setFromCamera(pointer, camera);
-    blockMesh.boundingSphere = null; // instances move; recompute rather than trust a stale sphere
-    const hit = raycaster.intersectObjects([blockMesh, ground], false)[0];
-    if (hit) return { x: hit.point.x, y: hit.point.y, z: hit.point.z, hit: true };
-    const far = raycaster.ray.at(FAR_PICK, new THREE.Vector3());
-    return { x: far.x, y: far.y, z: far.z, hit: false };
-  }
-
   function resize() {
     const width = container.clientWidth;
     const height = container.clientHeight;
@@ -207,8 +218,8 @@ export function createView(container, { blocks, launcher }) {
     syncBlocks,
     addBall,
     removeBall,
-    pick,
     aimBarrel,
+    followAim,
     /** `onFrame(dtSeconds)` runs before each render; dt is 0 on the first frame. */
     start(onFrame) {
       let previous = null;
@@ -217,6 +228,7 @@ export function createView(container, { blocks, launcher }) {
         previous = now;
         if (onFrame) onFrame(dt);
         syncBalls();
+        turnCamera(dt);
         renderer.render(scene, camera);
       });
     },

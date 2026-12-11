@@ -35,6 +35,11 @@
 //                                  bodies + live chunks, balls excluded): the number the solver pays for.
 //                                  chunks = live chunk bodies. shatteredSingles = single-block
 //                                  bodies created by shattering (these count against singlesBudget).
+//   physics.firstHit(path, radius) -> { index, position } | null
+//                                  where a ball following path (points {x,y,z}) first touches a block,
+//                                  debris or the ground, ignoring other balls: `position` is its center
+//                                  there, between path[index - 1] and path[index]. Sees the world as of
+//                                  the last step.
 //   physics.dispose()              world.free()
 //
 // Chunked debris (PLAN 3.1), additive to the API above:
@@ -512,6 +517,23 @@ export function createPhysics(RAPIER, blocks, {
     return { removed, remaining: graveyard.length };
   }
 
+  function firstHit(path, radius) {
+    if (!(Number.isFinite(radius) && radius > 0)) throw new Error(`firstHit radius must be a positive number, got ${radius}`);
+    const shape = new RAPIER.Ball(radius);
+    const notABall = (collider) => !liveBalls.has(collider.parent());
+    for (let index = 1; index < path.length; index++) {
+      const a = path[index - 1];
+      const b = path[index];
+      const along = { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z };
+      // Cast as a velocity over 1 unit of time, so the time of impact is the fraction of the segment.
+      const hit = world.castShape(a, IDENTITY, along, shape, 0, 1, true, undefined, undefined, undefined, undefined, notABall);
+      if (!hit) continue;
+      const t = hit.time_of_impact;
+      return { index, position: { x: a.x + along.x * t, y: a.y + along.y * t, z: a.z + along.z * t } };
+    }
+    return null;
+  }
+
   function getBlockPose(id) {
     checkId('getBlockPose', id);
     const removed = removedPoses.get(id);
@@ -535,6 +557,7 @@ export function createPhysics(RAPIER, blocks, {
     release,
     releaseAsChunks,
     collectGarbage,
+    firstHit,
     retiredCount: () => graveyard.length,
     quietSteps: () => quiet,
     getBlockPose,

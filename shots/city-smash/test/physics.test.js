@@ -187,3 +187,17 @@ for (const [path, letGo] of [
     physics.dispose();
   });
 }
+
+test('firstHit finds where a ball on a path first touches a wall, ignores other balls, and is null on a clear path', () => {
+  const physics = createPhysics(RAPIER, wall()); // near face x = 30, y 0..7, z -3..4
+  physics.fireBall({ position: { x: 20, y: 3.5, z: 0.5 }, velocity: { x: 0, y: 0, z: 0 }, radius: 1 }); // in the way
+  physics.step(); // queries see the world as of the last step
+  const path = [];
+  for (let x = 10; x <= 40; x += 1.5) path.push({ x, y: 3.5, z: 0.5 });
+  const hit = physics.firstHit(path, 1);
+  assert.ok(Math.abs(hit.position.x - 29) < 0.05, `touches at center x=${hit.position.x}, expected about 29`);
+  assert.ok(path[hit.index - 1].x <= hit.position.x && hit.position.x <= path[hit.index].x, `segment ${hit.index}`);
+  assert.equal(physics.firstHit(path.map((p) => ({ ...p, z: 30 })), 1), null, 'a path past the wall');
+  assert.throws(() => physics.firstHit(path, 0), /radius must be a positive number/);
+  physics.dispose();
+});
