@@ -45,18 +45,76 @@ export const PRESETS = [
     name: 'Power',
     blurb: 'The left guard pulls around to lead the way off the right side.',
     play: makePlay(I_FORM, 'HB', {
-      HB: [[0.8, -5], [3.2, -1], [3.6, 3], [4, 8]],
-      FB: [[4, -1.8], [5.4, 0.5]],
-      LG: [[-0.6, -2.2], [3, -2], [4, 0.5], [4, 4]],
+      HB: [[0.8, -5], [3, -1], [3.4, 3], [3.6, 8]],
+      LG: [[-0.4, -1.8], [2.4, -1.6], [3.3, 0.6], [3.3, 4]],
     }),
   },
   {
     key: 'dive',
     name: 'Dive',
-    blurb: 'Straight up the middle behind the fullback. Nothing fancy.',
+    blurb: 'Straight up the middle behind the fullback, nothing fancy.',
     play: makePlay(I_FORM, 'HB', {
-      HB: [[0.6, -2], [0.8, 2], [0.8, 8]],
-      FB: [[0.8, -1], [0.8, 3]],
+      HB: [[0.3, -2], [0.4, 1]],
+      FB: [[0.4, -1], [0.2, 3]],
+    }),
+  },
+  {
+    key: 'sweep',
+    name: 'Sweep',
+    blurb: 'Both guards race to the right sideline and the runner follows them around the corner.',
+    play: makePlay(I_FORM, 'HB', {
+      HB: [[2.2, -4.4], [6, -3.6], [8.8, -1], [10, 4], [10.4, 9]],
+      FB: [[3.5, -3], [6.8, -1.8], [8.2, 0.8]],
+      RG: [[2.6, -2.4], [7, -2.2], [9, 0.5], [9.6, 4]],
+      LG: [[-0.6, -2.6], [5, -2.6], [8, -0.8], [9, 3]],
+    }),
+  },
+  {
+    key: 'toss',
+    name: 'Toss',
+    blurb: 'A quick pitch out wide to beat everyone to the corner.',
+    play: makePlay(I_FORM, 'HB', {
+      HB: [[4.5, -6.8], [8.5, -5], [11, -1], [11.8, 4], [12, 9]],
+      FB: [[4.5, -4], [8.4, -1.6], [9.6, 1.2]],
+      RT: [[4.4, -2.2], [8, -1], [9.8, 2]],
+    }),
+  },
+  {
+    key: 'counter',
+    name: 'Counter',
+    blurb: 'Everyone starts right, then the runner cuts back left behind a pulling guard.',
+    play: makePlay(I_FORM, 'HB', {
+      HB: [[1, -6], [0, -4.4], [-2.4, -1.5], [-3.8, 1.5], [-4.2, 8]],
+      FB: [[3, -2.4], [4.6, 0]],
+      RG: [[0.8, -2.2], [-3, -2.2], [-4.4, 0], [-4.6, 3]],
+      LG: [[-0.8, 0.4], [-0.6, 1.2]],
+    }),
+  },
+  {
+    key: 'keeper',
+    name: 'Fake Keeper',
+    blurb: 'The quarterback fakes a handoff to the right, keeps it, and runs left.',
+    play: makePlay(I_FORM, 'QB', {
+      QB: [[-0.6, -3], [-3, -5], [-7, -4], [-9.5, 0], [-10, 6]],
+      HB: [[0.2, -4], [0.9, -2], [2, 1.5]],
+      FB: [[1.4, -1.5], [2.4, 1]],
+    }),
+  },
+  {
+    key: 'spread',
+    name: 'Spread Run',
+    blurb: 'Receivers everywhere pull the defense wide, then the run goes up the middle.',
+    play: makePlay(SPREAD, 'HB', {
+      HB: [[0.6, -4.6], [-0.6, -3], [-1, 0.5]],
+    }),
+  },
+  {
+    key: 'heavy',
+    name: 'Heavy Blast',
+    blurb: 'Everybody in tight, and the whole team pushes one pile forward.',
+    play: makePlay(HEAVY, 'HB', {
+      HB: [[0.9, -4], [2.1, -1], [2.3, 3], [2.3, 8]],
+      FB: [[2.1, -1.2], [2.3, 2.5]],
     }),
   },
 ];

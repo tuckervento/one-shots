@@ -23,8 +23,8 @@ const BASE = {
 };
 
 const MASS_PER_SIZE = 0.2;
-const SPEED_PER_SIZE = -0.04;
-const ACCEL_PER_SIZE = -0.06;
+const SPEED_PER_SIZE = -0.055;
+const ACCEL_PER_SIZE = -0.08;
 const POWER_PER_STRENGTH = 0.2;
 const POWER_MASS = 250; // the mass that gives power 1 at average strength
 
