@@ -141,9 +141,11 @@ function quarterback(w, p) {
   if (w.holder === -1 && !w.events.some((e) => e.type === 'exchange')) return { x: 0, y: 0 }; // waiting for the snap
   if (w.holder === INDEX.QB) {
     if (w.mesh === null) return { x: 0, y: 0 };
-    const gap = distance(p.start, w.mesh) || 1;
-    const stand = Math.min(gap, QB_OFFSET) / gap;
-    return arriveAt(p, w.mesh.x + (p.start.x - w.mesh.x) * stand, w.mesh.y + (p.start.y - w.mesh.y) * stand, QB_WALK);
+    // Stand a step off the runner's route, even if it was drawn right through him: otherwise
+    // they collide, the handoff never happens and the runner is stuck behind his own man.
+    const gap = distance(p.start, w.mesh);
+    const aside = gap > 0.05 ? { x: (p.start.x - w.mesh.x) / gap, y: (p.start.y - w.mesh.y) / gap } : { x: -1, y: 0 };
+    return arriveAt(p, w.mesh.x + aside.x * QB_OFFSET, w.mesh.y + aside.y * QB_OFFSET, QB_WALK);
   }
   if (w.holder === INDEX.C) return { x: 0, y: 0 };
   if (p.leg < p.path.length) return runAt(p, p.path[p.leg].x, p.path[p.leg].y);

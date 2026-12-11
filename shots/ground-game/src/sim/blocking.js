@@ -32,6 +32,7 @@ const RUNNER_PAST = 0.5;
 // Choosing a target.
 const PATH_VISION = { line: 2.4, beyond: 5.5 }; // on his arrow, a blocker only picks up what's close (linebackers come fast)...
 const PATH_CONE = Math.cos((78 * Math.PI) / 180); // ...and in front of him
+const BACKFIELD_Y = -3; // a back this deep with no arrow leads through the hole, taking whoever shows up in it
 const LINEMAN_BONUS = 3;
 const LINEMAN_REACH = 2.6;
 const LANE_WEIGHT = 0.5;
@@ -106,6 +107,7 @@ export function assignBlocks(w, lane) {
       if (heading !== null) {
         if (gap > (d.role === 'DL' ? PATH_VISION.line : PATH_VISION.beyond) || (dx * heading.x + dy * heading.y) / (gap || 1) < PATH_CONE) continue;
       } else {
+        if (b.start.y < BACKFIELD_Y && gap > PATH_VISION.beyond) continue;
         if (d.y < runner.y - BEATEN) continue;
         if (d.role === 'DL' && gap < LINEMAN_REACH) cost -= LINEMAN_BONUS;
       }
