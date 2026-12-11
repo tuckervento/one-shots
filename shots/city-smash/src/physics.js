@@ -11,7 +11,7 @@
 // API (consumed by tasks 1.3, 3.1, 3.2, 3.3):
 //   GRAVITY                        { x: 0, y: -9.81, z: 0 } (3.3's arc preview uses it)
 //   FIXED_DT                       1/60, the step length of step()
-//   BLOCK_STRENGTH, BALL_DENSITY, MIN_IMPACT_SPEED, QUERY_MARGIN   tunables
+//   BLOCK_STRENGTH, DEBRIS_STRENGTH, BALL_DENSITY, MIN_IMPACT_SPEED, QUERY_MARGIN   tunables
 //   createPhysics(RAPIER, blocks) -> physics
 //     blocks: Block[] { id, x, y, z, buildingId, color }, integer cells, id === index.
 //   physics.world                  the RAPIER.World (for debugging/benchmarks)
@@ -95,8 +95,11 @@ import { partitionIntoChunks } from './chunks.js';
 export const GRAVITY = Object.freeze({ x: 0, y: -9.81, z: 0 });
 export const FIXED_DT = 1 / 60;
 
-// Minimum momentum (mass x speed, block mass = 1) a mover needs to tear a block loose.
+// Minimum momentum (mass x speed, block mass = 1) a ball needs to tear a block loose.
 export const BLOCK_STRENGTH = 25;
+// Debris needs more. At 25 it did 9/10 of all the tearing in dense cities: falling pieces chewed up
+// the walls that should stay standing, and big shots cost about 75% more. Heavy slabs still smash things.
+export const DEBRIS_STRENGTH = 75;
 // Ball density relative to blocks (density 1): mass grows with r^3, so big balls hit harder.
 export const BALL_DENSITY = 8;
 // Movers slower than this (u/s) are skipped entirely, so cost scales with fast movers only.
@@ -395,11 +398,11 @@ export function createPhysics(RAPIER, blocks, {
 
   // Frozen block ids this mover is about to hit during the coming step (if strong enough).
   // Returns whether the mover is fast (speed >= MIN_IMPACT_SPEED), for quietSteps.
-  function collectHits(body, hits) {
+  function collectHits(body, hits, strength) {
     const v = body.linvel();
     const speed = Math.hypot(v.x, v.y, v.z);
     if (speed < MIN_IMPACT_SPEED) return false;
-    if (body.mass() * speed < BLOCK_STRENGTH) return true;
+    if (body.mass() * speed < strength) return true;
     const shape = queryShape(body);
     const p = body.translation();
     const rot = body.rotation();
@@ -473,9 +476,9 @@ export function createPhysics(RAPIER, blocks, {
   function step() {
     const hits = new Set();
     let fast = false;
-    for (const { body } of balls) fast = collectHits(body, hits) || fast;
-    for (const id of dynamicBlockIds) fast = collectHits(bodies[id], hits) || fast;
-    for (const chunk of chunks) fast = collectHits(chunk.body, hits) || fast;
+    for (const { body } of balls) fast = collectHits(body, hits, BLOCK_STRENGTH) || fast;
+    for (const id of dynamicBlockIds) fast = collectHits(bodies[id], hits, DEBRIS_STRENGTH) || fast;
+    for (const chunk of chunks) fast = collectHits(chunk.body, hits, DEBRIS_STRENGTH) || fast;
     const released = [];
     for (const id of hits) {
       releaseBlock(id);

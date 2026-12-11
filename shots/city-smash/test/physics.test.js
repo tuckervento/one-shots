@@ -83,19 +83,25 @@ test('a radius-2 ball releases more blocks than a radius-0.75 ball at the same s
   assert.ok(big > small, `radius 2 released ${big}, radius 0.75 released ${small}`);
 });
 
-test('a released block thrown fast into a frozen block releases it', () => {
+test('a loose block bounces off a standing one at 40 u/s, and tears it loose at 100', () => {
   // Two blocks high above the ground, 8 cells apart on x: id 0 is thrown at id 1.
-  const blocks = [
-    { id: 0, x: 0, y: 10, z: 0, buildingId: 0, color: 0 },
-    { id: 1, x: 8, y: 10, z: 0, buildingId: 0, color: 0 },
-  ];
-  const physics = createPhysics(RAPIER, blocks);
-  assert.deepEqual(physics.release([0], { velocity: { x: 40, y: 0, z: 0 } }), [0]);
-  const reported = [];
-  simulate(physics, 1, (ids) => reported.push(...ids));
-  assert.ok(!physics.isFrozen(1), 'the target block should have been released');
-  assert.deepEqual(reported, [1], 'step() reports the impact release of block 1, and not the explicit release of block 0');
-  physics.dispose();
+  const throwAt = (speed) => {
+    const blocks = [
+      { id: 0, x: 0, y: 10, z: 0, buildingId: 0, color: 0 },
+      { id: 1, x: 8, y: 10, z: 0, buildingId: 0, color: 0 },
+    ];
+    const physics = createPhysics(RAPIER, blocks);
+    assert.deepEqual(physics.release([0], { velocity: { x: speed, y: 0, z: 0 } }), [0]);
+    const reported = [];
+    simulate(physics, 1, (ids) => reported.push(...ids));
+    const thrownX = physics.getBlockPose(0).position.x;
+    physics.dispose();
+    return { reported, thrownX };
+  };
+  const slow = throwAt(40);
+  assert.deepEqual(slow.reported, [], 'debris is weaker than a ball');
+  assert.ok(slow.thrownX < 8, `it should have been stopped, but got to x=${slow.thrownX}`);
+  assert.deepEqual(throwAt(100).reported, [1], 'step() reports the impact release of block 1, and not the explicit release of block 0');
 });
 
 test('a block id is never reported released twice, and explicit releases are never reported', () => {
