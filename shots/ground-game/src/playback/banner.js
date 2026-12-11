@@ -7,7 +7,6 @@ const CHIP_LABELS = {
   exchange: 'Exchange',
   fake: 'Fake!',
   broken: 'Broken tackle!',
-  shed: 'Defender sheds the block',
   tackle: 'Tackle',
 };
 const CHIP_TICKS = 30; // one second at 30 Hz

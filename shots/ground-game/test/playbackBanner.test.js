@@ -63,6 +63,15 @@ test('event chip: the latest labelled event within the last second, scrub-safe',
   assert.equal(eventChip(events, 57), null, 'gone after a full second');
 });
 
+test('blocks coming apart are not called out: a long run has a dozen, mostly far from the ball', () => {
+  const events = [
+    { tick: 10, type: 'broken', who: 'HB', other: 'WILL' },
+    { tick: 20, type: 'shed', who: 'DE1', other: 'LT' },
+  ];
+  assert.equal(eventChip(events, 22).label, 'Broken tackle!', 'and they do not cut short one that matters');
+  assert.equal(eventChip(events, 45), null);
+});
+
 test('unknown end fails loudly', () => {
   assert.throws(() => bannerFor(result({ end: 'fumble' })), /fumble/);
 });
