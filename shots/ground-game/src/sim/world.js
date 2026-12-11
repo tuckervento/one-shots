@@ -41,6 +41,7 @@ export function createWorld(play, ratings, seed) {
     still: 0, // ticks the runner has been stuck
     events: [{ tick: 0, type: 'snap', who: 'C', other: 'QB' }],
     result: null,
+    fall: null, // how the runner goes down, once he's tackled
   };
 }
 

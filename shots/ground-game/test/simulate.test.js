@@ -5,7 +5,12 @@ import { INDEX, PLAYER_COUNT, STATE, defaultRatings, validateRecording } from '.
 import { simulate } from '../src/sim/simulate.js';
 import { I_FORM, PRESETS, makePlay } from '../src/sim/presets.js';
 
-const run = (play, seed = 1, ratings = defaultRatings()) => simulate({ play, ratings, seed });
+// Every recording these tests look at has to satisfy the contract.
+function run(play, seed = 1, ratings = defaultRatings()) {
+  const rec = simulate({ play, ratings, seed });
+  validateRecording(rec);
+  return rec;
+}
 const power = PRESETS[0].play;
 
 test('a play runs from snap to whistle: blocks, a handoff, a result', () => {
@@ -39,7 +44,6 @@ test('every preset records cleanly: valid, with blocked players always paired up
   for (const { key, play } of PRESETS) {
     for (let seed = 1; seed <= 25; seed++) {
       const rec = run(play, seed);
-      validateRecording(rec);
       for (let i = 0; i < rec.state.length; i++) {
         assert.equal(rec.state[i] === STATE.ENGAGED, rec.foe[i] !== -1, `${key} seed ${seed}: state ${rec.state[i]} with foe ${rec.foe[i]}`);
       }

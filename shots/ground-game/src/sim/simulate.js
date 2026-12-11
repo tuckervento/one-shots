@@ -132,7 +132,7 @@ function windDown(w) {
     p.x += p.vx * DT;
     p.y += p.vy * DT;
   }
-  if (w.fall) {
+  if (w.fall !== null) {
     const { fromX, fromY, toX, toY, tackler } = w.fall;
     const runner = w.players[w.holder];
     const f = Math.min(1, since / FALL_TICKS);

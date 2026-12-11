@@ -52,7 +52,7 @@ export const PRESETS = [
   {
     key: 'dive',
     name: 'Dive',
-    blurb: 'Straight up the middle behind the fullback. Nothing fancy.',
+    blurb: 'Straight up the middle behind the fullback, nothing fancy.',
     play: makePlay(I_FORM, 'HB', {
       HB: [[0.3, -2], [0.4, 1]],
       FB: [[0.4, -1], [0.2, 3]],

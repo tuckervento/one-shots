@@ -2,10 +2,16 @@
 // only knows what it has seen.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HZ, INDEX, PLAYER_COUNT, defaultRatings } from '../src/sim/contract.js';
+import { HZ, INDEX, PLAYER_COUNT, defaultRatings, validateRecording } from '../src/sim/contract.js';
 import { runBatch } from '../src/sim/batch.js';
 import { PRESETS, makePlay, I_FORM } from '../src/sim/presets.js';
 import { simulate } from '../src/sim/simulate.js';
+
+function run(play, seed) {
+  const rec = simulate({ play, ratings, seed });
+  validateRecording(rec);
+  return rec;
+}
 
 const ratings = defaultRatings();
 const presetPlay = (key) => PRESETS.find((p) => p.key === key).play;
@@ -18,13 +24,12 @@ const at = (rec, tick, id) => {
 function linebackerX(play) {
   let sum = 0;
   for (let seed = 1; seed <= 100; seed++) {
-    const rec = simulate({ play, ratings, seed });
+    const rec = run(play, seed);
     const tick = Math.min(rec.ticks - 1, Math.round(1.2 * HZ));
     sum += (at(rec, tick, 'SAM').x + at(rec, tick, 'MIKE').x + at(rec, tick, 'WILL').x) / 3;
   }
   return sum / 100;
 }
-
 
 test('the defense cannot tell who the ball is meant for until it sees him catch it', () => {
   // Two plays that look identical until the catch: everyone backs away from the line, so
@@ -37,8 +42,8 @@ test('the defense cannot tell who the ball is meant for until it sees him catch 
   const last = (rec) => rec.holder.findIndex((h) => h === INDEX.X || h === INDEX.Z);
   let reacted = 0;
   for (let seed = 1; seed <= 20; seed++) {
-    const left = simulate({ play: makePlay(spots, 'X', backward), ratings, seed });
-    const right = simulate({ play: makePlay(spots, 'Z', backward), ratings, seed });
+    const left = run(makePlay(spots, 'X', backward), seed);
+    const right = run(makePlay(spots, 'Z', backward), seed);
     const caught = last(left);
     assert.equal(caught, last(right));
     assert.ok(caught > 1.5 * HZ, `the catch came too soon (tick ${caught}) to prove anything`);
