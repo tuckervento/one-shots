@@ -1,10 +1,11 @@
 // Physics core (PLAN 1.2). No three.js, no DOM: runs under `node --test`.
 //
-// Intact blocks are FIXED Rapier bodies (one unit cuboid collider each). A
-// block becomes DYNAMIC ("released") when a fast dynamic body (a ball, or an
+// Intact blocks are unit cuboid colliders with NO rigid body: Rapier treats those as fixed, and
+// a step costs a fraction of what one fixed body per block does. A
+// block gets a DYNAMIC body ("released") when a fast dynamic body (a ball, or an
 // already-released block) is about to hit it with enough momentum: before each
 // world step, every fast mover queries the frozen colliders it will touch this
-// step and those are switched to dynamic, so the solver transfers momentum and
+// step and those are released, so the solver transfers momentum and
 // the mover slows naturally while tearing through.
 //
 // API (consumed by tasks 1.3, 3.1, 3.2, 3.3):
@@ -20,7 +21,7 @@
 //                                  reported once ever. Ids released through release()
 //                                  are never reported by step().
 //   physics.release(ids, { velocity?, angularVelocity? }?) -> number[]
-//                                  explicit fixed -> dynamic. Already-released ids are
+//                                  explicit frozen -> dynamic. Already-released ids are
 //                                  skipped (idempotent). Returns the ids actually
 //                                  released. velocity / angularVelocity ({x,y,z}) are
 //                                  applied to each of them.
@@ -56,9 +57,10 @@
 //   velocity). Skipped (chunk stays whole) if it would push shatteredSingles above singlesBudget.
 //   Shatter is evaluated inside step(); its results are not reported by step().
 //
-// Retired-body cleanup (3.2), additive. Frozen bodies replaced by chunks and chunk bodies
-// replaced by shatter are DISABLED and queued, not removed: removeRigidBody costs ~120 us per
-// call in the 13k-body city, while a disabled body costs only ~0.2 us per step.
+// Retired-body cleanup (3.2), additive. Despawned balls and debris, and chunk bodies replaced by
+// shatter, are DISABLED and queued, not removed: removeRigidBody cost ~120 us per call in the
+// 13k-body city, while a disabled body costs only ~0.2 us per step. (Frozen blocks have no body:
+// their collider is removed at once, which takes a few us.)
 //   physics.collectGarbage({ budgetMs, clock? }) -> { removed, remaining }
 //                                  removes queued bodies until budgetMs has elapsed on clock
 //                                  (default performance.now) or the queue is empty.
@@ -182,10 +184,10 @@ export function createPhysics(RAPIER, blocks, {
     RAPIER.ColliderDesc.cuboid(GROUND_HALF_EXTENT, 0.5, GROUND_HALF_EXTENT).setTranslation(0, -0.5, 0),
   );
 
-  const bodies = new Array(blocks.length);
+  const bodies = new Array(blocks.length).fill(null); // block id -> its dynamic body (null while frozen)
   const homes = new Array(blocks.length);
   const blockByCollider = new Map(); // collider handle -> block id (frozen blocks only)
-  const colliderHandles = new Array(blocks.length); // block id -> its own fixed collider handle
+  const frozenColliders = new Array(blocks.length).fill(null); // block id -> its body-less collider (null once released)
   const offsets = new Array(blocks.length).fill(null); // block id -> local offset in its chunk (null: own body)
   blocks.forEach((block, index) => {
     if (block.id !== index) throw new Error(`block at index ${index} has id ${block.id}; expected id === array index`);
@@ -194,10 +196,10 @@ export function createPhysics(RAPIER, blocks, {
     }
     const home = { x: block.x + 0.5, y: block.y + 0.5, z: block.z + 0.5 };
     homes[index] = home;
-    const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(home.x, home.y, home.z));
-    const collider = world.createCollider(RAPIER.ColliderDesc.cuboid(COLLIDER_HALF, COLLIDER_HALF, COLLIDER_HALF), body);
-    bodies[index] = body;
-    colliderHandles[index] = collider.handle;
+    const collider = world.createCollider(
+      RAPIER.ColliderDesc.cuboid(COLLIDER_HALF, COLLIDER_HALF, COLLIDER_HALF).setTranslation(home.x, home.y, home.z),
+    );
+    frozenColliders[index] = collider;
     blockByCollider.set(collider.handle, index);
   });
 
@@ -224,7 +226,7 @@ export function createPhysics(RAPIER, blocks, {
   const chunkByCollider = new Map(); // chunk collider handle -> chunk
   let shatteredSingles = 0;
   const eventQueue = new RAPIER.EventQueue(true);
-  // Disabled bodies awaiting removal (see releaseAsChunks): collectGarbage drains it.
+  // Disabled bodies awaiting removal: collectGarbage drains it.
   const graveyard = [];
   // Consecutive steps with no block released (any path) and no mover at or above
   // MIN_IMPACT_SPEED. The game only collects garbage once this has run a while.
@@ -234,9 +236,20 @@ export function createPhysics(RAPIER, blocks, {
     if (!Number.isInteger(id) || id < 0 || id >= bodies.length) throw new Error(`${fn}: expected a block id in [0, ${bodies.length}), got ${id}`);
   }
 
+  // Takes a frozen block out of the world, waking any debris resting on it.
+  function removeFrozen(id) {
+    const collider = frozenColliders[id];
+    blockByCollider.delete(collider.handle);
+    world.removeCollider(collider, true);
+    frozenColliders[id] = null;
+  }
+
   function releaseBlock(id) {
-    const body = bodies[id];
-    body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
+    removeFrozen(id);
+    const home = homes[id];
+    const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(home.x, home.y, home.z));
+    world.createCollider(RAPIER.ColliderDesc.cuboid(COLLIDER_HALF, COLLIDER_HALF, COLLIDER_HALF), body);
+    bodies[id] = body;
     everReleased.add(id);
     releasedList.push(id);
     dynamicBlockIds.add(id);
@@ -305,21 +318,7 @@ export function createPhysics(RAPIER, blocks, {
     for (const part of parts) {
       const half = { x: part.size.x / 2, y: part.size.y / 2, z: part.size.z / 2 };
       const center = { x: part.min.x + half.x, y: part.min.y + half.y, z: part.min.z + half.z };
-      // Retire the frozen bodies by DISABLING them (their colliders go with them),
-      // not removing them: removeRigidBody costs ~115 us per call in the 13.4k-body
-      // seed-42 city (~9 us in a 1.4k-body world), so collapsing its largest
-      // building (1420 blocks) froze the page for ~170-220 ms. Disabling all 1420
-      // takes ~0.1 ms (3.2). Disabled bodies stay in world.bodies but don't collide
-      // (a chunk free-falls through the blocks it replaced; see physics-chunks.test.js)
-      // and queries don't return them. They aren't free, though: measured ~0.2 us each
-      // per step, and removeRigidBody counts them too (6.8k disabled: idle step 2.22 vs
-      // 0.87 ms with them removed), so they are queued for collectGarbage, which the
-      // game calls in quiet periods.
-      for (const id of part.ids) {
-        blockByCollider.delete(colliderHandles[id]);
-        bodies[id].setEnabled(false);
-        graveyard.push(bodies[id]);
-      }
+      for (const id of part.ids) removeFrozen(id);
       const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(center.x, center.y, center.z));
       const desc = RAPIER.ColliderDesc.cuboid(half.x - COLLIDER_SHRINK, half.y - COLLIDER_SHRINK, half.z - COLLIDER_SHRINK);
       if (part.ids.length > 1) {
@@ -357,7 +356,7 @@ export function createPhysics(RAPIER, blocks, {
     const w = chunk.body.angvel();
     chunkByCollider.delete(chunk.collider);
     chunks.delete(chunk);
-    // Disable + queue rather than remove: removal is slow in a big world (see releaseAsChunks).
+    // Disable + queue rather than remove: removing a body was slow in a big world (3.2).
     chunk.body.setEnabled(false);
     graveyard.push(chunk.body);
     for (const id of chunk.ids) {
@@ -500,7 +499,7 @@ export function createPhysics(RAPIER, blocks, {
   }
 
   // Removes queued retired bodies until budgetMs has elapsed on `clock` (or the
-  // queue is empty). Each removal costs ~120 us in the full seed-42 city, so the
+  // queue is empty). Each removal cost ~120 us in the full seed-42 city (3.2), so the
   // caller spreads the work across quiet frames.
   function collectGarbage({ budgetMs, clock = () => performance.now() } = {}) {
     if (!(typeof budgetMs === 'number' && budgetMs >= 0)) throw new Error(`collectGarbage: budgetMs must be a number >= 0 (Infinity allowed), got ${budgetMs}`);

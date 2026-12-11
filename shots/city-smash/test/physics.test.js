@@ -162,3 +162,28 @@ test('a radius-1 ball at 40 u/s goes all the way through a hollow building (Q, 3
   assert.ok(maxX > 38 + 1, `ball reached x=${maxX.toFixed(2)}; the back wall's far face is x=38`);
   physics.dispose();
 });
+
+// Debris settles on standing blocks and falls asleep there. When the block under it goes,
+// it has to wake up and fall rather than hang in the air.
+for (const [path, letGo] of [
+  ['release', (physics) => physics.release([0])],
+  ['releaseAsChunks', (physics) => physics.releaseAsChunks([0])],
+]) {
+  test(`debris asleep on a standing block wakes and falls when ${path} lets that block go`, () => {
+    const blocks = [
+      { id: 0, x: 0, y: 8, z: 0, buildingId: 0, color: 0 }, // the standing block, in mid-air
+      { id: 1, x: 0, y: 9, z: 0, buildingId: 0, color: 0 }, // dropped onto it
+    ];
+    const physics = createPhysics(RAPIER, blocks);
+    physics.release([1]);
+    simulate(physics, 5);
+    let awake = 0;
+    physics.world.forEachActiveRigidBody((body) => { if (body.isEnabled()) awake++; });
+    assert.equal(awake, 0, 'precondition: the debris is asleep');
+    assert.ok(physics.getBlockPose(1).position.y > 9, 'precondition: the debris rests on the standing block');
+    letGo(physics);
+    simulate(physics, 2);
+    assert.ok(physics.getBlockPose(1).position.y < 3, `debris is still hanging at y=${physics.getBlockPose(1).position.y}`);
+    physics.dispose();
+  });
+}

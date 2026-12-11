@@ -34,26 +34,13 @@ test('releasing the 12x12x15 shell as chunks makes <= 1/4 as many bodies as bloc
   assert.equal(chunks, chunkCount);
   assert.equal(bodies, chunkCount);
   assert.ok(bodies * 4 <= blocks.length, `${bodies} bodies for ${blocks.length} blocks exceeds 1/4`);
-  // Frozen bodies are retired by DISABLING them (removing them was too slow, 3.2), so the
-  // only enabled bodies are the chunks, each with exactly one collider.
-  let enabled = 0;
-  let retired = 0;
+  // Frozen blocks have no body and their colliders go at release, so the chunks (plus the
+  // ground's collider) are all that's left in the world.
   physics.world.bodies.forEach((body) => {
-    if (!body.isEnabled()) {
-      retired++;
-      return;
-    }
     assert.equal(body.numColliders(), 1, `body ${body.handle} has ${body.numColliders()} colliders`);
-    enabled++;
   });
-  assert.equal(enabled, chunkCount, 'enabled body count != chunk count (frozen bodies still active?)');
-  assert.equal(retired, blocks.length, 'every frozen body should be retired');
-  let activeColliders = 0;
-  physics.world.colliders.forEach((collider) => {
-    const parent = collider.parent();
-    if (!parent || parent.isEnabled()) activeColliders++;
-  });
-  assert.equal(activeColliders, chunkCount + 1, 'chunk colliders + the ground');
+  assert.equal(physics.world.bodies.len(), chunkCount, 'body count != chunk count');
+  assert.equal(physics.world.colliders.len(), chunkCount + 1, 'chunk colliders + the ground');
   assert.deepEqual(physics.counts(), { frozen: 0, dynamic: blocks.length, balls: 0 });
   physics.dispose();
 });
@@ -205,7 +192,6 @@ test('releaseAsChunks with impulseFor gives each chunk the motion computed from 
   const chunkCount = physics.releaseAsChunks(allIds(blocks), { impulseFor });
   let checked = 0;
   physics.world.bodies.forEach((body) => {
-    if (!body.isEnabled()) return; // a retired frozen block, not a chunk
     const center = body.translation(); // no step yet: still the chunk's release center
     const want = impulseFor(center);
     const v = body.linvel();
@@ -220,25 +206,26 @@ test('releaseAsChunks with impulseFor gives each chunk the motion computed from 
   physics.dispose();
 });
 
-// --- garbage collection of retired bodies (3.2) ---------------------------------
+// --- cleanup of retired bodies (3.2) -------------------------------------------
 
-test('retired frozen bodies are queued, and collectGarbage with no time limit removes them all', () => {
+test('released frozen blocks leave nothing behind to clean up', () => {
   const blocks = hollowShell(12, 12, 15, 3);
   const physics = createPhysics(RAPIER, blocks);
+  assert.equal(physics.world.bodies.len(), 0, 'frozen blocks have no bodies');
   const chunkCount = physics.releaseAsChunks(allIds(blocks));
-  assert.equal(physics.retiredCount(), blocks.length);
-  assert.deepEqual(physics.collectGarbage({ budgetMs: Infinity }), { removed: blocks.length, remaining: 0 });
   assert.equal(physics.retiredCount(), 0);
-  assert.equal(physics.world.bodies.len(), chunkCount, 'only the chunk bodies should be left');
-  for (let i = 0; i < 60; i++) physics.step(); // the chunks keep simulating after the cleanup
+  assert.equal(physics.world.bodies.len(), chunkCount, 'only the chunk bodies exist');
+  for (let i = 0; i < 60; i++) physics.step();
   assert.deepEqual(physics.counts(), { frozen: 0, dynamic: blocks.length, balls: 0 });
   physics.dispose();
 });
 
 test('collectGarbage stops once its time budget is spent, and the next call carries on', () => {
-  const blocks = cluster(3, 3, 3, 0);
-  const physics = createPhysics(RAPIER, blocks);
-  physics.releaseAsChunks(allIds(blocks));
+  // 27 balls that all expire on the first step: despawned balls are queued, not removed.
+  const physics = createPhysics(RAPIER, cluster(1, 1, 1, 0), { ballTimeoutSteps: 1 });
+  for (let i = 0; i < 27; i++) physics.fireBall({ position: { x: 10, y: 5, z: i * 2 }, velocity: { x: 0, y: 0, z: 0 }, radius: 0.5 });
+  physics.step();
+  assert.equal(physics.retiredCount(), 27, 'precondition: 27 bodies queued');
   let now = 0;
   const clock = () => now++; // every read advances 1 ms
   const first = physics.collectGarbage({ budgetMs: 5, clock });
@@ -256,7 +243,7 @@ test('collectGarbage stops once its time budget is spent, and the next call carr
 test('a shattered chunk body is queued for collection instead of removed mid-step', () => {
   const { physics } = dropChunk({ shatterForce: 500 });
   assert.equal(physics.bodyCounts().shatteredSingles, 27, 'precondition: the chunk shattered');
-  assert.equal(physics.retiredCount(), 27 + 1, 'the 27 frozen blocks plus the chunk body');
+  assert.equal(physics.retiredCount(), 1, 'the chunk body');
   physics.collectGarbage({ budgetMs: Infinity });
   assert.equal(physics.world.bodies.len(), 27, 'only the 27 single-block bodies should be left');
   physics.dispose();
