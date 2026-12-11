@@ -83,3 +83,13 @@ The `structure.test.js` tests for the 40% rule get replaced, because that behavi
    - **City:** load 5 random cities and confirm they look dense. N and the button both make a new one.
    - No console errors, and the link back to the index works.
 3. Q plays it. Feel is the real test for aiming and collapse.
+
+## Outcome (2026-12-11)
+
+Built as designed, with these differences:
+
+- **Falling debris is weaker than a ball** (`DEBRIS_STRENGTH` 75, against 25 for a ball). Debris was doing about 90% of the tearing in dense cities, which made big shots 75–80% more expensive than before.
+- **The performance gate was missed by a little, and Q accepted it.** In Chrome on battery, old game against new: default shots 60 fps against 60; big shots 48 average and 35 in the worst second against 45 and 31.
+- **A city over its block budget gets lower all over**, rather than losing the buildings that come last.
+- **Floors can still span a gap** between two standing walls, so gutted buildings show torn floors.
+- The baseline was measured at the gate instead of at the start, because the machine was too busy.
