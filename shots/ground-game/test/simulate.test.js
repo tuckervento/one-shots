@@ -19,6 +19,68 @@ test('a play runs from snap to whistle: blocks, a handoff, a result', () => {
   assert.equal(rec.holder.at(-1), INDEX.HB);
 });
 
+test('the same seed always gives the same play, and a different one usually does not', () => {
+  assert.deepEqual(run(power, 7), run(power, 7));
+  const results = new Set(Array.from({ length: 20 }, (_, i) => run(power, i + 1).result.yards));
+  assert.ok(results.size > 3, 'twenty seeds should not all end the same way');
+});
+
+test('skipping the recording does not change what happens', () => {
+  for (let seed = 1; seed <= 20; seed++) {
+    const full = run(power, seed);
+    const quick = simulate({ play: power, ratings: defaultRatings(), seed, record: false });
+    assert.deepEqual(quick.result, full.result);
+    assert.deepEqual(quick.events, full.events);
+    assert.equal(quick.pos, undefined);
+  }
+});
+
+test('every preset records cleanly: valid, with blocked players always paired up', () => {
+  for (const { key, play } of PRESETS) {
+    for (let seed = 1; seed <= 25; seed++) {
+      const rec = run(play, seed);
+      validateRecording(rec);
+      for (let i = 0; i < rec.state.length; i++) {
+        assert.equal(rec.state[i] === STATE.ENGAGED, rec.foe[i] !== -1, `${key} seed ${seed}: state ${rec.state[i]} with foe ${rec.foe[i]}`);
+      }
+    }
+  }
+});
+
+test('the recording runs on past the whistle: a tackled runner stays down, a scorer keeps going', () => {
+  const ends = new Set();
+  for (const { play } of PRESETS) {
+    for (let seed = 1; seed <= 60; seed++) {
+      const rec = run(play, seed);
+      const { end, tick, y, tacklerId } = rec.result;
+      ends.add(end);
+      assert.equal(rec.ticks, tick + 21);
+      const runner = rec.holder[tick];
+      const at = (t) => ({
+        y: rec.pos[(t * PLAYER_COUNT + runner) * 2 + 1], down: rec.state[t * PLAYER_COUNT + runner] === STATE.DOWN, ball: rec.ball[t * 3 + 2],
+      });
+      if (end === 'tackle') {
+        assert.ok(tacklerId);
+        for (let t = tick; t < rec.ticks; t++) assert.ok(at(t).down && Math.abs(at(t).ball - 0.3) < 1e-6);
+        assert.ok(Math.abs(at(rec.ticks - 1).y - y) < 1e-4, 'ends up where the ball was spotted');
+      } else if (end === 'td') {
+        assert.equal(tacklerId, null);
+        assert.ok(at(rec.ticks - 1).y > at(tick).y + 2 && !at(rec.ticks - 1).down, 'a scorer runs on into the end zone');
+      }
+    }
+  }
+  assert.ok(ends.has('tackle') && ends.has('td'), `only saw ${[...ends].join(', ')}`);
+});
+
+test('running the wrong way cannot lose more than half the field, or leave the stadium', () => {
+  const backward = makePlay(I_FORM, 'HB', { HB: [[0, -4], [3, -90]] });
+  for (let seed = 1; seed <= 20; seed++) {
+    const rec = run(backward, seed);
+    assert.ok(rec.result.yards >= -50, `lost ${-rec.result.yards} yards`);
+    assert.ok(rec.result.y >= -61, `ran to y=${rec.result.y.toFixed(1)}`);
+  }
+});
+
 test('a fake only happens in the backfield', () => {
   const keeper = PRESETS.find((p) => p.key === 'keeper').play;
   let fakes = 0;

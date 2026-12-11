@@ -73,6 +73,14 @@ export function takeSnapshot(players, holder, time) {
   return { offense, holder, time };
 }
 
+/**
+ * What a defender knows about himself. A copy of chosen fields and not the player, because
+ * from the player you can follow `block` to the man blocking him, and from there to his arrow.
+ */
+export function selfView({ id, role, x, y, vx, vy, speed, accel, home, reaction, mind, rand }) {
+  return { id, role, x, y, vx, vy, speed, accel, home, reaction, mind, rand };
+}
+
 /** The snapshot a defender is acting on: his own reaction time out of date, aged so he knows it. */
 export function recall(history, defender) {
   const lag = defender.mind.alert ? CHASE_LAG : defender.reaction;

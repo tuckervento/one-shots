@@ -1,9 +1,10 @@
 // The defense decides from what it can see, a beat late, and nothing else.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { INDEX } from '../src/sim/contract.js';
-import { createMind, defenderIntent, takeSnapshot } from '../src/sim/defense.js';
+import { INDEX, defaultRatings } from '../src/sim/contract.js';
+import { createMind, defenderIntent, selfView, takeSnapshot } from '../src/sim/defense.js';
 import { I_FORM, makePlay } from '../src/sim/presets.js';
+import { createWorld } from '../src/sim/world.js';
 
 // What a defender sees `age` seconds ago: the I-form standing still, plus any changes.
 function look({ holder = 'QB', time = 1, age = 0, moved = {} } = {}) {
@@ -23,6 +24,25 @@ test('a defender is handed only positions, velocities and the visible ball: neve
   assert.deepEqual(Object.keys(snapshot).sort(), ['holder', 'offense', 'time']);
   assert.equal(snapshot.holder, INDEX.QB);
   for (const seen of snapshot.offense) assert.deepEqual(Object.keys(seen).sort(), ['vx', 'vy', 'x', 'y']);
+});
+
+test('what a defender is handed about himself leads nowhere near the play', () => {
+  const w = createWorld(makePlay(I_FORM, 'HB', { HB: [[3, 1]], LG: [[2, 2]] }), defaultRatings(), 1);
+  const guard = w.players[INDEX.LG];
+  const tackle = w.players[INDEX.DT1];
+  tackle.block = guard.block = { defender: tackle, blockers: [guard] }; // a man who's being blocked by a man with an arrow
+  const reachable = new Set();
+  const walk = (value) => {
+    if (typeof value !== 'object' || value === null) return;
+    for (const [key, child] of Object.entries(value)) {
+      reachable.add(key);
+      walk(child);
+    }
+  };
+  walk(selfView(tackle));
+  for (const secret of ['path', 'target', 'block', 'blockers', 'mesh', 'leads', 'players']) {
+    assert.ok(!reachable.has(secret), `a defender can reach "${secret}"`);
+  }
 });
 
 test('with nothing moving, the second level waits', () => {

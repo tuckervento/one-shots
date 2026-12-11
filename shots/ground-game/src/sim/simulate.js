@@ -3,7 +3,7 @@
 import { GOAL_Y, HALF_WIDTH, HZ, INDEX, PLAYER_COUNT, STATE, validatePlay, validateRatings } from './contract.js';
 import { placeBall, updateBall } from './ball.js';
 import { assignBlocks, driveBlocks, engage, release, shedBlocks } from './blocking.js';
-import { defenderIntent, recall, takeSnapshot } from './defense.js';
+import { defenderIntent, recall, selfView, takeSnapshot } from './defense.js';
 import { accelerate, separate } from './motion.js';
 import { followArrows, offenseIntent, runningLane } from './offense.js';
 import { tryTackles } from './tackle.js';
@@ -12,6 +12,7 @@ import { createWorld, seconds } from './world.js';
 const DT = 1 / HZ;
 const ASSIGN_EVERY = 6; // ticks
 const TIME_LIMIT = 12; // seconds
+const END_ZONE = 10; // yards deep
 const STUCK = { speed: 0.5, seconds: 1 };
 const AFTERMATH = 20; // ticks recorded past the whistle, so the 3D view can show the finish
 const FALL_TICKS = 8; // how long the runner takes to hit the ground
@@ -65,7 +66,7 @@ function step(w) {
 
   const wants = w.players.map((p) => {
     if (p.down) return STILL;
-    return p.offense ? offenseIntent(w, p) : defenderIntent(p, recall(w.history, p));
+    return p.offense ? offenseIntent(w, p) : defenderIntent(selfView(p), recall(w.history, p));
   });
   for (const p of w.players) {
     if (p.down || p.block !== null) continue;
@@ -77,8 +78,8 @@ function step(w) {
   engage(w);
   shedBlocks(w);
   separate(w.players);
-  placeBall(w);
   w.result = judge(w);
+  placeBall(w);
   if (w.result !== null) w.events.push({ tick: w.tick, type: 'end', who: w.players[w.holder === -1 ? w.runner : w.holder].id });
 }
 
@@ -88,7 +89,7 @@ function judge(w) {
   const p = w.holder === -1 || w.holder === INDEX.C ? null : w.players[w.holder];
   if (p !== null) {
     if (p.y >= GOAL_Y) return finish(w, 'td', p.x, p.y);
-    if (Math.abs(p.x) > HALF_WIDTH) return finish(w, 'oob', p.x, p.y);
+    if (Math.abs(p.x) > HALF_WIDTH || p.y < -GOAL_Y - END_ZONE) return finish(w, 'oob', p.x, p.y);
     const tackle = tryTackles(w, p);
     if (tackle !== null) return bringDown(w, p, tackle);
     const stuck = w.holder === w.runner && Math.hypot(p.vx, p.vy) < STUCK.speed;
@@ -114,7 +115,7 @@ function bringDown(w, p, { tackler, fall }) {
 }
 
 function finish(w, end, x, y, tacklerId = null) {
-  const yards = end === 'td' ? GOAL_Y : Math.round(y) + 0; // + 0 turns -0 into 0
+  const yards = end === 'td' ? GOAL_Y : Math.max(-GOAL_Y, Math.round(y)) + 0; // + 0 turns -0 into 0
   return { yards, end, tick: w.tick, x, y, tacklerId };
 }
 
