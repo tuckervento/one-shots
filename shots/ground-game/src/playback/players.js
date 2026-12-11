@@ -163,7 +163,8 @@ export function createPlayers({ offense, defense, accent, fontFamily, maxAnisotr
       const w = 0.46 * sx;
       rig.plates.forEach((plate, k) => {
         plate.scale.set(w, w, 1);
-        plate.position.set(0, DIM.torsoY + 0.08, (k === 0 ? 1 : -1) * (DIM.torsoDepth * sx * 0.5 + 0.012));
+        // Clear of the shoulder pads, which stick out past the torso and would cover the top half.
+        plate.position.set(0, DIM.torsoY + 0.08, (k === 0 ? 1 : -1) * (DIM.shoulderDepth * sx * 0.5 + 0.012));
         plate.rotation.y = k === 0 ? 0 : Math.PI;
       });
     });
