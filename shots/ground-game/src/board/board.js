@@ -6,12 +6,13 @@ import './board.css';
 import { alignDefense } from '../sim/align.js';
 import { bodyFor } from '../sim/bodies.js';
 import { DEFENSE_IDS, OFFENSE_IDS, HALF_WIDTH, MAX_X } from '../sim/contract.js';
-import { movePlayer, setPath, simplifyPath } from './logic.js';
+import { FIELD_LIMITS, movePlayer, setPath, simplifyPath } from './logic.js';
 import { shortLabel, fullName } from './names.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const MIN_VIEW_WIDTH = 38.5; // wide enough for receivers split to 18 yards either side
 const VIEW_CENTER_Y = 0.5; // the view is centred between about -13 and +14 yards
+const EDGE = 1; // yards of margin that keep a player's whole disc on screen
 const HASH_X = 3.08;
 const NUDGE = 0.5;
 const MIN_DRAW_LENGTH = 0.8; // a shorter drag than this is a click, not an arrow
@@ -47,6 +48,7 @@ export function createBoard(el, { onPlayChange, onSelect }) {
   let drag = null; // { kind: 'move'|'draw', id, pointerId, ... }
   let pixelsPerYard = 10;
   let hitRadius = 2;
+  let limits = FIELD_LIMITS; // the part of the field on screen: a player dragged past it couldn't be dragged back
   let pendingMove = null;
   let frame = 0;
 
@@ -140,8 +142,14 @@ export function createBoard(el, { onPlayChange, onSelect }) {
     const h = el.clientHeight;
     if (!w || !h) return;
     const aspect = w / h;
-    const width = Math.min(HALF_WIDTH * 2, Math.max(MIN_VIEW_WIDTH, 27 * aspect));
+    // Wide enough for everyone, even after the window shrinks around a player out wide.
+    const widest = state ? Math.max(...state.play.players.map((p) => Math.abs(p.x))) : 0;
+    const width = Math.min(HALF_WIDTH * 2, Math.max(MIN_VIEW_WIDTH, 27 * aspect, 2 * (widest + EDGE)));
     const height = width / aspect;
+    limits = {
+      x: Math.min(FIELD_LIMITS.x, width / 2 - EDGE),
+      y: Math.max(FIELD_LIMITS.y, VIEW_CENTER_Y - height / 2 + EDGE),
+    };
     field.setAttribute('viewBox', `${-width / 2} ${-(VIEW_CENTER_Y + height / 2)} ${width} ${height}`);
     pixelsPerYard = w / width;
     hitRadius = Math.max(1.9, 24 / pixelsPerYard);
@@ -279,7 +287,7 @@ export function createBoard(el, { onPlayChange, onSelect }) {
     if (!pendingMove || !drag || drag.kind !== 'move') return;
     const { x, y } = pendingMove;
     pendingMove = null;
-    onPlayChange(movePlayer(state.play, drag.id, x, y));
+    onPlayChange(movePlayer(state.play, drag.id, x, y, limits));
   }
 
   function onPointerMove(e) {
@@ -307,7 +315,7 @@ export function createBoard(el, { onPlayChange, onSelect }) {
     frame = 0;
     if (finished.kind === 'move' && pendingMove && !cancelled) {
       const { x, y } = pendingMove;
-      onPlayChange(movePlayer(state.play, finished.id, x, y));
+      onPlayChange(movePlayer(state.play, finished.id, x, y, limits));
     }
     pendingMove = null;
     drag = null;
@@ -346,7 +354,7 @@ export function createBoard(el, { onPlayChange, onSelect }) {
     if (!OFFENSE_IDS.includes(id)) return; // defenders can't be moved
     const p = playerById(id);
     if (id !== state.selectedId) onSelect(id);
-    onPlayChange(movePlayer(state.play, id, p.x + delta[0], p.y + delta[1]));
+    onPlayChange(movePlayer(state.play, id, p.x + delta[0], p.y + delta[1], limits));
   }
   field.addEventListener('keydown', onKeyDown);
 

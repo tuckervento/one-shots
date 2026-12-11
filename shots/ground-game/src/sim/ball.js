@@ -10,10 +10,8 @@ const PITCH_ARC = 0.6;
 const PITCH_SPEED = 14; // yd/s
 const PITCH_AT = 0.5; // seconds after the snap, or this long after a shotgun snap arrives:
 const PITCH_AFTER_SHOTGUN = 0.25;
-const PITCH_RANGE = 20;
 const HANDOFF_WITHIN = 1.3;
 const GIVE_UP_AND_PITCH = 1.6; // the handoff isn't happening
-const GIVE_UP_AND_KEEP = 2.6;
 const FAKE_WITHIN = 1.6;
 const FAKE_BEHIND = -0.5; // a fake only happens in the backfield
 
@@ -44,11 +42,9 @@ function deliver(w, qb) {
     return;
   }
   const pitchAt = w.mode === 'pitch' ? Math.max(PITCH_AT, w.snapSeconds + PITCH_AFTER_SHOTGUN) : GIVE_UP_AND_PITCH;
-  if (t >= pitchAt && gap < PITCH_RANGE) {
+  if (t >= pitchAt) {
     exchanged(w, runner);
     throwTo(w, w.runner, gap / PITCH_SPEED, PITCH_ARC);
-  } else if (t >= GIVE_UP_AND_KEEP) {
-    w.runner = INDEX.QB;
   }
 }
 

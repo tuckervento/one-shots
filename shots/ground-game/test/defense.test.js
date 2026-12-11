@@ -9,7 +9,7 @@ import { createWorld } from '../src/sim/world.js';
 // What a defender sees `age` seconds ago: the I-form standing still, plus any changes.
 function look({ holder = 'QB', time = 1, age = 0, moved = {} } = {}) {
   const offense = makePlay(I_FORM, 'HB').players.map(({ id, x, y }) => ({ x, y, vx: 0, vy: 0, ...moved[id] }));
-  return { offense, holder: holder === null ? -1 : INDEX[holder], time, age };
+  return { offense, holder: holder === null ? -1 : INDEX[holder], thrownTo: -1, time, age };
 }
 
 function defender(id, x, y, rand = () => 0.99) {
@@ -21,7 +21,7 @@ test('a defender is handed only positions, velocities and the visible ball: neve
   assert.equal(defenderIntent.length, 2, 'defenderIntent takes the defender and a snapshot, nothing more');
   const players = makePlay(I_FORM, 'HB', { HB: [[3, 1]] }).players.map((p) => ({ ...p, vx: 0, vy: 0, target: 5, leg: 0 }));
   const snapshot = takeSnapshot(players, INDEX.QB, 0.5);
-  assert.deepEqual(Object.keys(snapshot).sort(), ['holder', 'offense', 'time']);
+  assert.deepEqual(Object.keys(snapshot).sort(), ['holder', 'offense', 'thrownTo', 'time']);
   assert.equal(snapshot.holder, INDEX.QB);
   for (const seen of snapshot.offense) assert.deepEqual(Object.keys(seen).sort(), ['vx', 'vy', 'x', 'y']);
 });
@@ -125,6 +125,9 @@ test('a fake fools a defender for a while, unless he guesses right or sees the r
   defenderIntent(sucker, look({ time: 1, moved: fake }));
   assert.equal(sucker.mind.runner, INDEX.HB, 'should bite on the fake');
   defenderIntent(sucker, look({ time: 2.5, moved: { QB: { vx: -6 } } }));
+  assert.equal(sucker.mind.runner, -1, 'having chased the wrong man, he has to find the ball again');
+  assert.equal(sucker.mind.alert, false, "at his normal reaction time");
+  defenderIntent(sucker, look({ time: 2.6, moved: { QB: { vx: -6 } } }));
   assert.equal(sucker.mind.runner, INDEX.QB, 'should work it out in the end');
 
   const wise = defender('MIKE', 0.8, 4.4, () => 0.9);

@@ -31,27 +31,27 @@ function linebackerX(play) {
   return sum / 100;
 }
 
-test('the defense cannot tell who the ball is meant for until it sees him catch it', () => {
-  // Two plays that look identical until the catch: everyone backs away from the line, so
-  // there's no contact, and the pitch goes to one sideline or the other.
+test('the defense cannot tell who the ball is meant for until it sees it thrown', () => {
+  // Two plays that look identical until the pitch: everyone backs away from the line, so
+  // there's no contact, and the ball goes to one sideline or the other.
   const spots = {
     C: [0, -4], LG: [-2, -4], RG: [2, -4], LT: [-4, -4], RT: [4, -4], TE: [6, -4],
     X: [-16, -4], Z: [16, -4], QB: [0, -6], FB: [-3, -8], HB: [3, -8],
   };
   const backward = Object.fromEntries(Object.entries(spots).map(([id, [x]]) => [id, [[x, -25]]]));
-  const last = (rec) => rec.holder.findIndex((h) => h === INDEX.X || h === INDEX.Z);
+  const pitched = (rec) => rec.events.find((e) => e.type === 'exchange').tick;
   let reacted = 0;
   for (let seed = 1; seed <= 20; seed++) {
     const left = run(makePlay(spots, 'X', backward), seed);
     const right = run(makePlay(spots, 'Z', backward), seed);
-    const caught = last(left);
-    assert.equal(caught, last(right));
-    assert.ok(caught > 1.5 * HZ, `the catch came too soon (tick ${caught}) to prove anything`);
+    const thrown = pitched(left);
+    assert.equal(thrown, pitched(right));
+    assert.ok(thrown > 0.5 * HZ, `the pitch came too soon (tick ${thrown}) to prove anything`);
     const where = (rec, tick) => Array.from(rec.pos.slice((tick * PLAYER_COUNT + 11) * 2, (tick + 1) * PLAYER_COUNT * 2));
-    for (let tick = 0; tick <= caught + 2; tick++) { // nobody reacts in under a tenth of a second
-      assert.deepEqual(where(left, tick), where(right, tick), `seed ${seed}: the defense knew ${caught - tick} ticks before the catch`);
+    for (let tick = 0; tick <= thrown + 2; tick++) { // nobody reacts in under a tenth of a second
+      assert.deepEqual(where(left, tick), where(right, tick), `seed ${seed}: the defense knew at tick ${tick}, thrown at ${thrown}`);
     }
-    if (JSON.stringify(where(left, caught + 25)) !== JSON.stringify(where(right, caught + 25))) reacted++;
+    if (JSON.stringify(where(left, thrown + 25)) !== JSON.stringify(where(right, thrown + 25))) reacted++;
   }
   assert.equal(reacted, 20, 'and they should react once they have seen it');
 });

@@ -63,14 +63,17 @@ export function createMind() {
   return { runner: -1, alert: false, decoy: -1, decoyUntil: 0, judged: 0 };
 }
 
-/** Everything visible at one instant: where the offense is, how it's moving, who has the ball. */
-export function takeSnapshot(players, holder, time) {
+/**
+ * Everything visible at one instant: where the offense is, how it's moving, and who has the
+ * ball, or who it's been pitched to (-1 if nobody). A pitch is in plain sight.
+ */
+export function takeSnapshot(players, holder, time, thrownTo = -1) {
   const offense = [];
   for (let i = 0; i < OFFENSE_COUNT; i++) {
     const { x, y, vx, vy } = players[i];
     offense.push({ x, y, vx, vy });
   }
-  return { offense, holder, time };
+  return { offense, holder, time, thrownTo };
 }
 
 /**
@@ -125,15 +128,21 @@ function watchForHandoffs(defender, seen) {
 /** Index of whoever this defender thinks is running with the ball, or -1 if he can't tell yet. */
 function believedRunner(defender, seen) {
   const { mind } = defender;
-  const { holder } = seen;
+  const holder = seen.holder === -1 ? seen.thrownTo : seen.holder; // a pitch is as good as caught
   if (mind.decoy !== -1) {
     const real = holder === -1 || holder === C ? null : seen.offense[holder];
     const exposed = real !== null && (real.y > EXPOSED_Y || distance(defender, real) < EXPOSED_NEAR);
     if (seen.time < mind.decoyUntil && !exposed) return mind.decoy;
+    const fooled = mind.decoy !== holder;
     mind.decoy = -1;
     mind.runner = -1;
+    if (fooled) {
+      // He's been chasing the wrong man, so he has to find the ball again from scratch.
+      mind.alert = false;
+      return -1;
+    }
   }
-  if (holder === -1) return mind.runner; // in the air: carry on
+  if (holder === -1) return mind.runner; // the snap's in the air: carry on
   if (holder === C) return -1;
   if (holder === QB) return keepingIt(seen.offense) ? QB : -1;
   return holder;

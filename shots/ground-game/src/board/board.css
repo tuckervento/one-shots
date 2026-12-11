@@ -119,6 +119,11 @@
 
 .player .hit {
   fill: transparent;
+}
+
+/* Every part of a player, or a finger landing on the disc itself scrolls the page. */
+.player,
+.player * {
   touch-action: none;
 }
 

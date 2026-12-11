@@ -294,7 +294,21 @@ export function createPlayback(el, { onBack, onRunAgain }) {
     cancelAnimationFrame(frameId);
     fallback = buildFallback(root, 'The graphics context was lost, so the play cannot be drawn. Go back to the board and snap again.', onBack);
   }
+  // Browsers usually hand the context back after a moment, and three.js rebuilds what was in it.
+  function onContextRestored() {
+    lost = false;
+    fallback?.remove();
+    fallback = null;
+    if (shown) startFrames();
+  }
   renderer.domElement.addEventListener('webglcontextlost', onContextLost);
+  renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
+
+  function startFrames() {
+    cancelAnimationFrame(frameId);
+    lastNow = performance.now();
+    frameId = requestAnimationFrame(frame);
+  }
 
   // --- public API -----------------------------------------------------------------------
   function marksFor(recording) {
@@ -315,7 +329,6 @@ export function createPlayback(el, { onBack, onRunAgain }) {
   function show(recording) {
     if (destroyed) throw new Error('playback: show() after destroy()');
     validateRecording(recording); // throws, naming what is wrong, before anything is touched
-    if (lost) return;
     rec = recording;
     motion = {
       facing: computeFacing(rec),
@@ -334,9 +347,7 @@ export function createPlayback(el, { onBack, onRunAgain }) {
     shown = true;
     document.addEventListener('keydown', onKey);
     resize();
-    cancelAnimationFrame(frameId);
-    lastNow = performance.now();
-    frameId = requestAnimationFrame(frame);
+    if (!lost) startFrames(); // otherwise it starts when the context comes back
   }
 
   function stop() {
@@ -352,6 +363,7 @@ export function createPlayback(el, { onBack, onRunAgain }) {
     destroyed = true;
     observer.disconnect();
     renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
+    renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
     hud.destroy();
     field.dispose();
     players.dispose();

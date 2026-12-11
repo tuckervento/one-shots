@@ -67,6 +67,7 @@ function hidePlayback() {
 async function snap() {
   if (snapping) return;
   snapping = true;
+  clearError();
   try {
     const recording = simulate({ play: state.play, ratings: state.ratings, seed: randomSeed() });
     playbackEl.setAttribute('aria-busy', 'true');
@@ -89,9 +90,13 @@ async function backToBoard() {
 }
 
 // --- errors --------------------------------------------------------------------
+function clearError() {
+  document.querySelector('.fatal')?.remove();
+}
+
 function showError(what, err) {
   console.error(`${what}:`, err);
-  document.querySelector('.fatal')?.remove();
+  clearError();
   const message = document.createElement('p');
   message.className = 'fatal';
   message.setAttribute('role', 'alert');
@@ -115,6 +120,7 @@ const panel = createPanel(document.getElementById('panel'), {
   onClearPath: (id) => editPlay(clearPath(state.play, id)),
   onSnap: snap,
   onBatch() {
+    clearError();
     try {
       const batch = runBatch({ play: state.play, ratings: state.ratings, n: BATCH_RUNS });
       update({ batch, previousBatch: state.batch });

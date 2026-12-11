@@ -1,8 +1,7 @@
 // Pure play-editing logic for the board: no DOM. Every function returns a new play and
 // never mutates the one it was given.
 import { INDEX, OFFENSE_IDS, MAX_X, MAX_OFFENSE_Y, MIN_OFFENSE_Y, MAX_PATH_POINTS, validatePlay } from '../sim/contract.js';
-
-const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+import { clamp, distanceToLine } from '../sim/geometry.js';
 
 function offenseIndex(play, id) {
   if (!OFFENSE_IDS.includes(id)) throw new Error(`board: "${id}" is not an offensive player`);
@@ -16,15 +15,18 @@ function withPlayer(play, id, change) {
   return { ...play, players };
 }
 
-/** Where a player may stand: inside the sideline limits and behind the line of scrimmage. */
-export function clampToField(x, y) {
-  return { x: clamp(x, -MAX_X, MAX_X), y: clamp(y, MIN_OFFENSE_Y, MAX_OFFENSE_Y) };
+/** How far out and how far back a player may line up, wherever the board is showing. */
+export const FIELD_LIMITS = { x: MAX_X, y: MIN_OFFENSE_Y };
+
+/** Where a player may stand: within `limits` and behind the line of scrimmage. */
+export function clampToField(x, y, limits = FIELD_LIMITS) {
+  return { x: clamp(x, -limits.x, limits.x), y: clamp(y, limits.y, MAX_OFFENSE_Y) };
 }
 
 /** Moves a player (clamped) and translates their arrow by the distance they actually moved. */
-export function movePlayer(play, id, x, y) {
+export function movePlayer(play, id, x, y, limits = FIELD_LIMITS) {
   return withPlayer(play, id, (p) => {
-    const to = clampToField(x, y);
+    const to = clampToField(x, y, limits);
     const dx = to.x - p.x;
     const dy = to.y - p.y;
     return { ...to, path: p.path.map((pt) => ({ x: pt.x + dx, y: pt.y + dy })) };
@@ -48,15 +50,8 @@ export function setCarrier(play, id) {
   return next;
 }
 
-function distanceToLine(p, a, b) {
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const len = Math.hypot(dx, dy);
-  if (len === 0) return Math.hypot(p.x - a.x, p.y - a.y);
-  return Math.abs(dx * (a.y - p.y) - (a.x - p.x) * dy) / len;
-}
-
-// Ramer-Douglas-Peucker over route = [start, ...points]; returns indexes to keep.
+// Ramer-Douglas-Peucker over route = [start, ...points]; returns indexes to keep. Measured to
+// the segment, not the endless line through it, or an arrow that doubles back loses its turn.
 function rdp(route, epsilon) {
   const keep = new Set([0, route.length - 1]);
   const stack = [[0, route.length - 1]];
@@ -65,7 +60,7 @@ function rdp(route, epsilon) {
     let far = -1;
     let farDist = epsilon;
     for (let i = lo + 1; i < hi; i++) {
-      const d = distanceToLine(route[i], route[lo], route[hi]);
+      const d = distanceToLine(route[i], [route[lo], route[hi]]);
       if (d > farDist) { far = i; farDist = d; }
     }
     if (far !== -1) {

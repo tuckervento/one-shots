@@ -19,7 +19,7 @@ export function binYards(yards) {
     const lo = edges[i];
     const hi = edges[i + 1];
     let label;
-    if (lo === -Infinity) label = `${yardsShort(hi)} or less`;
+    if (lo === -Infinity) label = `${yardsShort(hi - 1)} or less`;
     else if (hi === Infinity) label = `${yardsShort(lo)} or more`;
     else label = `${yardsShort(lo)} to ${yardsShort(hi - 1)}`;
     bins.push({ lo, hi, count: 0, label });

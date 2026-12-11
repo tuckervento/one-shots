@@ -57,7 +57,8 @@ export function simulate({ play, ratings, seed, record = true }) {
 function step(w) {
   w.tick++;
   updateBall(w);
-  w.history.push(takeSnapshot(w.players, w.holder, seconds(w)));
+  const pitchedTo = w.flight === null || w.flight.to === INDEX.QB ? -1 : w.flight.to; // the snap isn't a pitch
+  w.history.push(takeSnapshot(w.players, w.holder, seconds(w), pitchedTo));
   for (const p of w.players) if (p.down && w.tick >= p.upAt) p.down = false;
 
   followArrows(w);
@@ -114,9 +115,14 @@ function bringDown(w, p, { tackler, fall }) {
   return finish(w, 'tackle', w.fall.toX, y, tackler.id);
 }
 
+/** Whole yards gained by a run that ended `y` yards downfield. Only a touchdown gets all 50. */
+export function yardsGained(end, y) {
+  if (end === 'td') return GOAL_Y;
+  return Math.min(GOAL_Y - 1, Math.max(-GOAL_Y, Math.round(y))) + 0; // + 0 turns -0 into 0
+}
+
 function finish(w, end, x, y, tacklerId = null) {
-  const yards = end === 'td' ? GOAL_Y : Math.max(-GOAL_Y, Math.round(y)) + 0; // + 0 turns -0 into 0
-  return { yards, end, tick: w.tick, x, y, tacklerId };
+  return { yards: yardsGained(end, y), end, tick: w.tick, x, y, tacklerId };
 }
 
 /** After the whistle: the tackle finishes, a scorer runs on, and everyone else pulls up. */

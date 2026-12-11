@@ -93,9 +93,10 @@ function waitingOnFake(w) {
 /** The runner before he has the ball: follow the arrow to the handoff, or out for a pitch. */
 function getOpen(w, p) {
   if (w.mesh !== null) return runToMesh(w, p);
-  if (p.leg >= p.path.length) return { x: 0, y: p.y < WAIT_Y - 2 ? p.speed : 0 };
-  const want = runAt(p, p.path[p.leg].x, p.path[p.leg].y);
-  if (p.y > WAIT_Y && want.y > 0) want.y = 0;
+  // However he gets there, never so fast that he can't pull up behind the line.
+  const most = Math.sqrt(2 * p.accel * Math.max(0, WAIT_Y - p.y));
+  const want = p.leg < p.path.length ? runAt(p, p.path[p.leg].x, p.path[p.leg].y) : { x: 0, y: p.speed };
+  want.y = Math.min(want.y, most);
   return want;
 }
 
