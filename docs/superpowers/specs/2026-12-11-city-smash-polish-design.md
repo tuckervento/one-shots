@@ -93,3 +93,13 @@ Built as designed, with these differences:
 - **A city over its block budget gets lower all over**, rather than losing the buildings that come last.
 - **Floors can still span a gap** between two standing walls, so gutted buildings show torn floors.
 - The baseline was measured at the gate instead of at the start, because the machine was too busy.
+
+## Addition: free camera (approved by Q, 2026-12-11)
+
+To see the destruction from other angles.
+
+- **C**, or a button in the panel, switches it on and off. Off glides back to the cannon.
+- Drag orbits, scroll zooms, right-drag slides along the ground. It can't go below the ground.
+- **Space** fires at the last aim, so a shot can be watched from the side. Clicking doesn't fire, because every drag would set it off.
+- Physics keeps running. New city returns to the cannon.
+- Approaches: orbit (three.js's own `OrbitControls`) or WASD flying. Orbit, because it suits watching a collapse and flying is fiddlier.

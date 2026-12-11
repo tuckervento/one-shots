@@ -105,6 +105,10 @@ function buildWorld(worldData, hud) {
     seed: worldData.seed,
     frame,
     view,
+    setFreeCamera(on) {
+      view.setFreeCamera(on);
+      controls.setAiming(!on); // the mouse moves one or the other
+    },
     debugDeps: {
       physics,
       blocks,
@@ -118,6 +122,7 @@ function buildWorld(worldData, hud) {
         largestBuildingId: () => largestBuildingId(blocks),
         collapses: () => collapses,
         score: () => score.value(),
+        camera: () => view.camera.position.toArray(),
       },
     },
     destroy() {
@@ -150,12 +155,21 @@ async function main() {
     const worldData = { seed, ...generateCity(seed) }; // generate first: a bad seed must not leave us with no world
     current.destroy();
     current = null;
+    freeCamera = false; // the new world's view starts at the cannon
+    hud.setFreeCamera(false);
     hud.setScore(0);
     run(buildWorld(worldData, hud));
     if (debug) debug.bind(current.debugDeps);
   }
 
-  const hud = createHud({ onNewCity: () => newCity() });
+  let freeCamera = false;
+  function toggleCamera() {
+    freeCamera = !freeCamera;
+    current.setFreeCamera(freeCamera);
+    hud.setFreeCamera(freeCamera);
+  }
+
+  const hud = createHud({ onNewCity: () => newCity(), onToggleCamera: toggleCamera });
   const first = buildWorld(initialWorld(params), hud);
   debug = createDebug({ params, ...first.debugDeps, app: { newCity } });
   run(first);

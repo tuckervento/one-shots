@@ -9,6 +9,7 @@
 //     update()        once per frame: rebuild the arc (if anything changed) and find what it hits
 //     afterStep()     after each physics step: landing tracker for the last fired ball
 //     fire() -> bool  false while cooling down
+//     setAiming(on)   off (free camera): the mouse neither aims, fires nor sets power; Space fires
 //     aimAt({x,y,z}), setPower(u/s), setRadius(r), setWeight(density)
 //     state() -> { power, radius, weight, aim: {yaw, pitch}, origin, velocity, arcEnd, impact, dots }
 //                     arcEnd: where the arc meets the ground if nothing is in the way;
@@ -79,6 +80,7 @@ export function createLauncher({ view, physics, launcher, doc = document, now = 
   let radius = RADIUS_DEFAULT;
   let weight = WEIGHT_DEFAULT;
   let aim = aimToward(pivot, launcher.target); // { yaw, pitch }
+  let aiming = true; // false while the mouse belongs to the free camera
   let dragging = false; // a slider is being dragged: the cursor isn't aiming
   let dirty = true; // shot needs recomputing
   let lastFire = -Infinity;
@@ -231,14 +233,15 @@ export function createLauncher({ view, physics, launcher, doc = document, now = 
 
   const canvas = view.canvas;
   const onPointerMove = (event) => {
-    if (dragging) return;
+    if (dragging || !aiming) return;
     aim = aimFromCursor(event.clientX, event.clientY, window.innerWidth, window.innerHeight);
     dirty = true;
   };
   const onPointerDown = (event) => { dragging = event.target instanceof HTMLInputElement; };
   const onPointerUp = () => { dragging = false; };
-  const onClick = (event) => { if (event.button === 0) fire(); };
+  const onClick = (event) => { if (aiming && event.button === 0) fire(); };
   const onWheel = (event) => {
+    if (!aiming) return;
     event.preventDefault(); // the wheel sets power; it never scrolls or zooms the page
     const scale = event.deltaMode === 1 ? WHEEL_LINE_PIXELS : event.deltaMode === 2 ? WHEEL_PAGE_PIXELS : 1;
     setPower(power - event.deltaY * scale * POWER_PER_WHEEL_PIXEL);
@@ -247,6 +250,10 @@ export function createLauncher({ view, physics, launcher, doc = document, now = 
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key === '[') setRadius(radius - RADIUS_STEP);
     else if (event.key === ']') setRadius(radius + RADIUS_STEP);
+    else if (event.key === ' ' && !aiming && !event.repeat) {
+      event.preventDefault();
+      fire();
+    }
   };
   const onPowerInput = () => setPower(Number(controls.power.value));
   const onRadiusInput = () => setRadius(Number(controls.radius.value));
@@ -269,6 +276,7 @@ export function createLauncher({ view, physics, launcher, doc = document, now = 
     update,
     afterStep,
     fire,
+    setAiming(on) { aiming = on; },
     aimAt,
     setPower,
     setRadius,

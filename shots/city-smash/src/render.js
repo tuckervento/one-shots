@@ -2,6 +2,7 @@
 // ground, and every block as ONE InstancedMesh (instance index = block id, so
 // later tasks can update a single block's matrix when it moves).
 import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 const SKY = 0xbfd8ea;
 const GROUND = 0x6e7276;
@@ -26,6 +27,12 @@ const FOLLOW_PITCH = 0.4;
 // It only tilts up for aims above this, so ordinary low shots keep the cannon in the frame.
 const FOLLOW_PITCH_FROM = 15 * (Math.PI / 180);
 const FOLLOW_SECONDS = 0.15; // time constant of the camera catching up
+// Free camera: orbits a point this far ahead of where it was switched on, about the middle of the city.
+const ORBIT_AHEAD = 60;
+const ORBIT_MIN = 8;
+const ORBIT_MAX = 160; // the fog closes in beyond this
+const ORBIT_FLOOR = 1; // lowest the free camera goes
+const GLIDE_SECONDS = 0.6; // returning to the cannon
 // Direction from the scene toward the sun. Shadows make hollow interiors dark,
 // so a hole reads as a dark gap instead of the same-colored back wall.
 const SUN_DIRECTION = new THREE.Vector3(-30, 80, 45).normalize();
@@ -121,6 +128,50 @@ export function createView(container, { blocks, launcher }) {
     turnPitch.setFromAxisAngle(RIGHT, turned.pitch); // about the camera's own right
     camera.position.copy(restOffset).applyQuaternion(turnYaw).add(muzzle); // around the cannon
     camera.quaternion.copy(turnYaw).multiply(restQuaternion).multiply(turnPitch);
+  }
+
+  // --- free camera ------------------------------------------------------------
+  let orbit = null; // OrbitControls while the free camera is on
+  let glide = null; // { position, quaternion, t }: where it was when switched off, t 0..1 back to the cannon
+
+  /** Free camera: drag to orbit, right-drag to slide, scroll to zoom. Off glides back to the cannon. */
+  function setFreeCamera(on) {
+    if (on === (orbit !== null)) return;
+    if (on) {
+      glide = null;
+      // Creating it makes the camera face the target, so put that straight ahead: no jump.
+      const target = camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(ORBIT_AHEAD).add(camera.position);
+      orbit = new OrbitControls(camera);
+      orbit.target.copy(target);
+      orbit.enableDamping = true;
+      orbit.screenSpacePanning = false; // slide along the ground, not up and down
+      orbit.minDistance = ORBIT_MIN;
+      orbit.maxDistance = ORBIT_MAX;
+      orbit.update();
+      orbit.connect(renderer.domElement);
+    } else {
+      orbit.dispose();
+      orbit = null;
+      glide = { position: camera.position.clone(), quaternion: camera.quaternion.clone(), t: 0 };
+    }
+  }
+
+  function moveCamera(dt) {
+    if (orbit) {
+      orbit.update();
+      if (camera.position.y < ORBIT_FLOOR) {
+        camera.position.y = ORBIT_FLOOR;
+        camera.lookAt(orbit.target);
+      }
+      return;
+    }
+    turnCamera(dt);
+    if (!glide) return;
+    glide.t = Math.min(1, glide.t + dt / GLIDE_SECONDS);
+    const eased = glide.t * glide.t * (3 - 2 * glide.t);
+    camera.position.lerpVectors(glide.position, camera.position, eased);
+    camera.quaternion.slerpQuaternions(glide.quaternion, camera.quaternion.clone(), eased);
+    if (glide.t === 1) glide = null;
   }
 
   // --- physics sync ---------------------------------------------------------
@@ -220,6 +271,7 @@ export function createView(container, { blocks, launcher }) {
     removeBall,
     aimBarrel,
     followAim,
+    setFreeCamera,
     /** `onFrame(dtSeconds)` runs before each render; dt is 0 on the first frame. */
     start(onFrame) {
       let previous = null;
@@ -228,11 +280,12 @@ export function createView(container, { blocks, launcher }) {
         previous = now;
         if (onFrame) onFrame(dt);
         syncBalls();
-        turnCamera(dt);
+        moveCamera(dt);
         renderer.render(scene, camera);
       });
     },
     dispose() {
+      orbit?.dispose();
       renderer.setAnimationLoop(null);
       window.removeEventListener('resize', resize);
       scene.traverse((object) => {
