@@ -74,4 +74,4 @@ Code that has been copied between shots once. On the next copy, extract it.
 
 | What | Shots using a copy | Notes |
 |------|--------------------|-------|
-| _(none yet)_ | | |
+| `mulberry32` seeded RNG | city-smash (`src/city.js`), ground-game (`src/sim/rng.js`) | ~10 lines, no dependencies; identical in both |

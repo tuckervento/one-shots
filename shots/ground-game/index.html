@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ground Game</title>
+  <meta name="description" content="Draw up a run play and snap it against a defense that reads and reacts.">
+  <!-- Inline icon: without one the browser requests /favicon.ico, which 404s (a console error). -->
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cellipse cx='8' cy='8' rx='7' ry='4.4' fill='%238a4b25' transform='rotate(-35 8 8)'/%3E%3Cpath d='M5.6 9.7l4.8-3.4' stroke='%23fff' stroke-width='1.1'/%3E%3C/svg%3E">
+</head>
+<body>
+  <header class="topbar">
+    <a class="back" href="../">← one-shots</a>
+    <h1>Ground Game</h1>
+  </header>
+  <main class="lab">
+    <section id="board" aria-label="Play board"></section>
+    <aside id="panel" aria-label="Play controls"></aside>
+  </main>
+  <!-- Covers the lab while a play is running (src/playback/). -->
+  <section id="playback" aria-label="Play in 3D" hidden></section>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
